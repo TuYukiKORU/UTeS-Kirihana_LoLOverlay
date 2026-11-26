@@ -14,7 +14,7 @@ vision.innerHTML=`
    <div class="button-row"><button id="reference-scene">このシーンをプレビュー</button></div>
    <label class="check"><input id="reference-show" type="checkbox">取得元をプレビュー背景に表示（本番には表示しません）</label>
    <label>表示配置<select id="layout-preset"><option value="worlds">大会参考配置 / 中央カメラを残すBAN・PICK</option><option value="classic">初期配置 / BAN・PICK全面</option></select></label>
-   <details><summary>配置を調整（1920×1080座標）</summary><div id="layout-fields" class="layout-fields"></div><button id="layout-reset">大会参考配置に戻す</button></details>
+   <p class="hint">試合中のチーム表示と獲得通知はFigmaの座標で表示します。</p>
   </article>
   <article class="panel"><h2>ゲーム画面 → OCR → 配信表示</h2><label>ゲーム側の読取枠<select id="vision-profile"></select></label><p class="hint">初期枠は未調整です。実際のゲームHUD・UIスケールに合わせて枠を移動してください。大会画像の座標は使用しません。</p><p>オーバーレイ合成前のゲーム・リプレイ・映像ウィンドウを選択してください。操作画面やOBSの合成結果は選ばないでください。</p>
    <div class="button-row"><button id="capture-start">元映像のウィンドウを選択</button><button id="capture-stop">取得停止</button></div>
@@ -61,13 +61,9 @@ function selectProfile(id){
 }
 function refreshLayout(){
  if(!draft)return;const l={...layoutDefaults,...draft.layout};v('layout-preset').value=l.preset;
- const labels={scoreX:'スコア X',scoreY:'スコア Y',scoreWidth:'スコア 幅',effectX:'演出 X',effectY:'演出 Y',draftRailWidth:'BAN・PICK 左右幅',draftTopHeight:'BAN・PICK 上部高',draftBottomHeight:'BAN・PICK 下部高'};
- v('layout-fields').innerHTML=Object.entries(labels).map(([k,label])=>`<label>${label}<input type="number" step="1" min="0" max="1920" data-layout="${k}" value="${l[k]}"></label>`).join('');
 }
 function changeLayout(){draft.layout={...layoutDefaults,...draft.layout,preset:v('layout-preset').value};changed();}
 v('layout-preset').addEventListener('change',changeLayout);
-v('layout-fields').addEventListener('input',e=>{if(!e.target.dataset.layout||!e.target.checkValidity())return;draft.layout={...layoutDefaults,...draft.layout,[e.target.dataset.layout]:Number(e.target.value)};changed();});
-v('layout-reset').addEventListener('click',()=>{draft.layout={...layoutDefaults};refreshLayout();changed();});
 addEventListener('vision-open',()=>{refreshLayout();if(profile){regions=structuredClone(draft?.ocrRegions?.[profile.id]||profile.regions);refreshRegions();}});
 v('reference-select').addEventListener('change',e=>selectReference(e.target.value));
 v('vision-profile').addEventListener('change',e=>selectProfile(e.target.value));

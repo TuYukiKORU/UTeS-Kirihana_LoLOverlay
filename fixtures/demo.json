@@ -2,6 +2,8 @@
   "schema": 1,
   "matchId": "demo-exhibition-001",
   "scene": "result",
+  "gameTime": "40:12",
+  "tournamentName": "Komaba CUP",
   "teams": {
     "a": {
       "name": "AZURE FOX",

@@ -1,34 +1,261 @@
 const stage = document.querySelector('#stage');
+const sceneContent = document.querySelector('#scene-content');
+const sponsorBanner = document.querySelector('#sponsor-banner');
+const effectSlot = document.querySelector('#effect-slot');
 const query = new URLSearchParams(location.search);
 const previewMode = query.has('preview');
 const artEnabled = previewMode && query.has('art');
-const artSurfaces = {draft:'.champion-draft',game:'.score-strip',result:'.result',cover:'.cover'};
+const artSurfaces = {draft:'.champion-draft',game:'.game-hud',result:'.result',cover:'.cover'};
 let artImages = {}, artRequest = 0;
-const names = {dragon:'DRAGON',baron:'BARON',herald:'HERALD',grubs:'VOID GRUBS'};
+const objectives = {
+ dragon:{title:'ドラゴン獲得',description:'種類に応じたバフをチームに付与'},
+ baron:{title:'バロンナッシャー獲得',description:'近くの味方ミニオンを強化'},
+ herald:{title:'リフトヘラルド獲得',description:'召喚すると敵タワーに突撃'},
+ grubs:{title:'ヴォイドグラブ獲得',description:'敵の建造物に追加ダメージ'}
+};
+const objectiveMotion={enter:420,exit:320,offset:'translateY(24px)'};
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const val = value => value == null ? '—' : Number(value).toLocaleString('ja-JP');
-let current, effectKey;
+let current, effectKey, resultShownAt;
+let sponsorImages=[], sponsorIndex=0, sponsorTimer;
 Champions.ready.then(()=>{if(current)render(current);}).catch(()=>{});
 function championImage(value){const c=Champions.find(value);return c?`<img class="champion-portrait" src="${c.image}" alt="${esc(c.name)}">`:'<span class="champion-portrait unknown-portrait">?</span>';}
-function renderChampionDraft(s){
- const step=Champions.active(s),flow=s.draftFlow;
- const label=flow?.enabled?(step?`${step.side==='blue'?'BLUE':'RED'} TEAM ${step.kind.toUpperCase()}`:'DRAFT COMPLETE'):'BAN / PICK';
- const active=(side,kind,slot)=>step&&step.side===side&&step.kind===kind&&step.slot===slot?' draft-active':'';
- return `<div class="full-scene champion-draft"><div class="scene-title ${step?.side||''}"><small>${flow?.enabled?`STEP ${Math.min(flow.step+1,20)} / 20`:'CHAMPION SELECT'}</small><h1>${label}</h1><p>${step?esc(s.teams[s.sides[step.side]].name)+' · 選択中':flow?.enabled?'全選択完了':'MANUAL DRAFT'}</p></div><div class="draft-grid">${['blue','red'].map(side=>{const t=s.teams[s.sides[side]];return `<section class="draft-team ${side}"><h2>${logo(t)}${esc(t.name)}</h2><div class="picks">${t.players.map((p,i)=>`<div class="pick${active(side,'pick',i)}" style="animation-delay:${i*70}ms">${championImage(p.champion)}<small>PICK ${i+1}</small><strong>${esc(Champions.find(p.champion)?.name||p.champion||'未選択')}</strong><span>${esc(p.name)}</span></div>`).join('')}</div><div class="bans"><small>BANS</small>${t.bans.map((b,i)=>`<span class="ban-card${active(side,'ban',i)}">${championImage(b)}<b>${esc(Champions.find(b)?.name||b||'—')}</b></span>`).join('')}</div></section>`;}).join('')}</div></div>`;
+function teamTag(team){
+ return TeamDisplay.tag(team.tag?.trim()||team.name).trimEnd();
+}
+function draftArt(value,cropped){
+ const champion=Champions.find(value);
+ if(!champion)return '';
+ const path=cropped?'cropped-650x150/':'';
+ const ext=cropped?'png':'jpg';
+ return `<img src="/champions/splash/${path}${encodeURIComponent(champion.id)}_0.${ext}" alt="">`;
+}
+function visibleDraftChampion(state,turns,side,kind,slot){
+ return turns.some(turn=>turn.side===side&&turn.kind===kind&&turn.slot===slot)
+  ? Champions.get(state,{side,kind,slot}) : '';
+}
+function confirmedDraftTurns(state){
+ const order=Champions.order(state);
+ return state.draftFlow?.enabled?order.slice(0,state.draftFlow.step):order;
+}
+function lastDraftTurn(state){
+ const flow=state?.draftFlow;
+ return flow?.enabled?Champions.order(state)[flow.last??flow.step-1]:null;
+}
+function renderChampionDraft(state,previous){
+ const flow=state.draftFlow;
+ const order=Champions.order(state);
+ const next=Champions.active(state);
+ const last=lastDraftTurn(state);
+ const focus=last??(flow?.enabled?order[0]:null);
+ const team=focus&&state.teams[state.sides[focus.side]];
+ const champion=last?Champions.get(state,last):'';
+ const previousLast=lastDraftTurn(previous);
+ const revealCenter=previous&&champion&&(previousLast!==last||Champions.get(previous,previousLast)!==champion);
+ const complete=flow?.enabled&&flow.step===order.length;
+ const finishDelay=complete&&Number.isFinite(flow.completedAt)
+  ? Math.max(-3000,flow.completedAt+3000-Date.now()) : -3000;
+ const confirmed=confirmedDraftTurns(state);
+ const previousTurns=previous?confirmedDraftTurns(previous):[];
+ const slotValue=(side,kind,slot)=>visibleDraftChampion(state,confirmed,side,kind,slot);
+ const revealAttr=(side,kind,slot,value)=>
+  previous&&value&&value!==visibleDraftChampion(previous,previousTurns,side,kind,slot)
+   ? ' data-reveal="pending"' : '';
+ const currentStepAttr=(side,kind,slot)=>
+  next?.side===side&&next.kind===kind&&next.slot===slot?' aria-current="step"':'';
+ const sides=['blue','red'];
+ const header=side=>{
+  const entry=state.teams[state.sides[side]];
+  const tag=teamTag(entry);
+  return `<div class="draft-identity ${side}">
+   <strong class="draft-tag"><span>${tag?'#'+esc(tag):''}</span></strong><span>${esc(entry.name)}</span>
+   ${entry.logo?logo(entry):''}
+  </div>`;
+ };
+ const players=side=>`<div class="draft-players ${side}">${state.teams[state.sides[side]].players.map((p,i)=>{
+  const value=slotValue(side,'pick',i);
+  return `<div class="draft-player" data-champion="${esc(value)}"${currentStepAttr(side,'pick',i)}${revealAttr(side,'pick',i,value)} aria-label="${esc([p.name,Champions.find(value)?.name||value].filter(Boolean).join(' · '))}">${draftArt(value,true)}<span>${esc(p.name)}</span></div>`;
+ }).join('')}</div>`;
+ const pickNames=side=>`<div class="draft-pick-names ${side}">${state.teams[state.sides[side]].players.map((_,i)=>{
+  const value=slotValue(side,'pick',i);
+  const delay=(i*2+(side==='red'?1:0))*100;
+  return `<span style="--draft-pick-name-delay:${delay}ms">${esc(Champions.find(value)?.name||value)}</span>`;
+ }).join('')}</div>`;
+ const bans=side=>`<div class="draft-ban-slots ${side}">${Array.from({length:5},(_,i)=>{
+  const value=slotValue(side,'ban',i);
+  return `<span class="draft-ban-slot" data-champion="${esc(value)}"${currentStepAttr(side,'ban',i)}${revealAttr(side,'ban',i,value)}>${value?championImage(value):''}</span>`;
+ }).join('')}</div>`;
+ return `<div class="champion-draft figma-draft">
+  <header class="draft-header">${header('blue')}<h1><small>CHAMPION</small>BAN/PICK</h1>${header('red')}</header>
+  <div class="draft-body"${complete?` data-complete style="--draft-finish-delay:${finishDelay}ms"`:''}>
+   ${complete?'<div class="draft-complete"><strong>選択完了</strong></div>':''}
+   <div class="draft-spotlight"${revealCenter?' data-reveal="pending"':''}>${draftArt(champion,false)}</div>
+   ${sides.map(players).join('')}
+   ${complete?sides.map(pickNames).join(''):''}
+   ${team?`<div class="draft-announcement"${revealCenter?' data-info-reveal':''}><span>${esc(teamTag(team))} ${focus.kind.toUpperCase()}</span><strong>${esc(last?(Champions.find(champion)?.name||champion):'選択中')}</strong></div>`:''}
+  </div>
+  <footer class="draft-footer">${bans('blue')}<div class="draft-ban-phase"><span class="draft-ban-mark">BAN</span></div>${bans('red')}</footer>
+ </div>`;
 }
 function fit() { stage.style.transform = `scale(${Math.min(innerWidth/1920,innerHeight/1080)})`; }
 addEventListener('resize',fit); fit();
-function logo(t) {return t.logo ? `<img class="logo" src="${esc(t.logo)}" alt="">` : `<span class="logo placeholder">${esc(t.name.slice(0,2))}</span>`;}
-function gold(s) {let a=s.teams[s.sides.blue], b=s.teams[s.sides.red]; return a.gold==null || b.gold==null ? 'GOLD DIFF —' : a.gold===b.gold ? 'GOLD EVEN' : `${esc(a.gold>b.gold?a.name:b.name)} +${val(Math.abs(a.gold-b.gold))} G`;}
+function logo(team) {
+ if(!team.logo)return `<span class="logo placeholder">${esc(team.name.slice(0,2))}</span>`;
+ const scale=TeamDisplay.logoScale(team.logoScale)/100;
+ return `<span class="logo team-logo"><img src="${esc(team.logo)}" alt="" style="--logo-scale:${scale}"></span>`;
+}
+function fitDraftTags(){
+ for(const box of sceneContent.querySelectorAll('.draft-tag')){
+  const label=box.firstElementChild;
+  label.style.scale=Math.min(1,box.clientWidth/Math.max(1,label.offsetWidth));
+ }
+}
+async function playDraftReveal(slot){
+ const image=slot.querySelector('img');
+ const finish=()=>{delete slot.dataset.reveal;};
+ if(!image||matchMedia('(prefers-reduced-motion: reduce)').matches){
+  finish();
+  return;
+ }
+ try{
+  await image.decode();
+  if(!slot.isConnected)return;
+  image.addEventListener('animationend',finish,{once:true});
+  image.addEventListener('animationcancel',finish,{once:true});
+  slot.dataset.reveal='playing';
+ }catch{
+  finish();
+ }
+}
+document.fonts.ready.then(fitDraftTags);
+function gameIdentity(team){
+ const image=team.logo?logo(team):'<i aria-hidden="true"></i>';
+ return `${image}<span>${esc(team.name)}</span>`;
+}
+function renderGame(blue,red){
+ return `<div class="game-hud">
+  <img class="hud-backplate left" src="/game-figma/hud-left.svg" alt="">
+  <img class="hud-backplate right" src="/game-figma/hud-right.svg" alt="">
+  <div class="hud-identity left">${gameIdentity(blue)}</div>
+  <div class="hud-identity right">${gameIdentity(red)}</div>
+ </div>`;
+}
+function updateSponsors(state){
+ sponsorBanner.hidden=state.scene!=='game';
+ const images=state.sponsors??[];
+ if(images.length===sponsorImages.length&&images.every((src,i)=>src===sponsorImages[i]))return;
+ clearInterval(sponsorTimer);
+ sponsorIndex=0;
+ sponsorImages=images.slice();
+ const slides=images.map((src,i)=>{
+  const image=new Image();
+  image.alt='';
+  image.src=src;
+  if(i===0)image.className='visible';
+  return image;
+ });
+ sponsorBanner.replaceChildren(...slides);
+ if(slides.length>1)sponsorTimer=setInterval(()=>{
+  slides[sponsorIndex].classList.remove('visible');
+  sponsorIndex=(sponsorIndex+1)%slides.length;
+  slides[sponsorIndex].classList.add('visible');
+ },10000);
+}
+const resultTiming={
+ rosterStart:1320, rowInterval:320, rowFade:320, damageWave:2100, countDuration:760
+};
+
+function renderResult(state) {
+ const sides=['blue','red'];
+ const stats=['kills','deaths','assists'];
+ const team=side=>state.teams[state.sides[side]];
+ const winner=sides.find(side=>state.sides[side]===state.winner);
+ const maxDamage=Math.max(0,...sides.flatMap(side=>team(side).players.map(player=>player.damage??0)));
+ const elapsed=performance.now()-resultShownAt;
+ const rowStart=index=>resultTiming.rosterStart+index*resultTiming.rowInterval;
+ const header=side=>{
+  const t=team(side), tag=teamTag(t);
+  return `<div class="result-team ${side}"><span class="result-tag">${tag?'#'+esc(tag):''}</span><span class="result-name">${esc(t.name)}</span><span class="result-logo">${t.logo?logo(t):''}</span></div>`;
+ };
+ const total=(side,key)=>{
+  const values=team(side).players.map(p=>p[key]);
+  return values.some(value=>value==null)?null:values.reduce((sum,value)=>sum+value,0);
+ };
+ const summary=side=>{
+  const totals=stats.map(key=>total(side,key));
+  const label=totals.map(val).join('/');
+  return `<span class="result-total"><span class="result-total-final">${label}</span><span class="result-total-count" aria-hidden="true" data-totals="${totals.join('/')}"></span></span>`;
+ };
+ const cell=(label,value)=>`<div class="result-cell"><small>${esc(label)}</small><span>${esc(value)}</span></div>`;
+ const roster=side=>`<div class="result-roster ${side}">${team(side).players.map((p,index)=>{
+  const champion=Champions.find(p.champion);
+  const damageWidth=p.damage>0?100*p.damage/maxDamage:0;
+  const rowDelay=rowStart(index)-elapsed;
+  const damageBar=damageWidth>0
+   ? `<div class="result-damage-fill" aria-hidden="true" style="--damage-width:${damageWidth}%"><span></span></div>`
+   : '';
+  return `<div class="result-row" style="--row-delay:${rowDelay}ms"><div class="result-face">${champion?championImage(p.champion):''}</div>
+   <div class="result-stats">${cell(champion?.name||p.champion,p.name)}${cell('K/D/A',stats.map(k=>val(p[k])).join('/'))}${cell('DAMAGE',val(p.damage))}${damageBar}</div></div>`;
+ }).join('')}</div>`;
+ const playerEndTimes=sides.flatMap(side=>team(side).players.map((player,index)=>
+  rowStart(index)+resultTiming.rowFade+(player.damage>0?resultTiming.damageWave:0)));
+ const countStart=Math.max(...playerEndTimes);
+ const divider=team('blue').players.map((_,index)=>
+  `<span style="--row-delay:${rowStart(index)-elapsed}ms"></span>`).join('');
+ return `<div class="result figma-result" data-count-start="${countStart}" style="--result-elapsed:${elapsed}ms;--row-fade:${resultTiming.rowFade}ms;--damage-wave-duration:${resultTiming.damageWave}ms;--count-delay:${countStart-elapsed}ms">
+  <div class="result-header"></div>${winner?`<div class="result-highlight ${winner}"></div>`:''}
+  ${sides.map(header).join('')}${winner?`<div class="result-win ${winner}">WIN</div>`:''}
+  <div class="result-clock"><span>GAME TIME</span><strong>${esc(state.gameTime)}</strong></div>
+  <div class="result-summary">${sides.map(summary).join('')}</div>
+  <div class="result-heading"><img src="/result-figma/HeadingDividerLeft.svg" alt="">TEAM K/D/A<img src="/result-figma/HeadingDividerLeft.svg" alt=""></div>
+  ${sides.map(roster).join('')}<div class="result-center-line" aria-hidden="true">${divider}</div>
+  <div class="result-event">${esc(state.tournamentName??'Komaba CUP')}</div></div>`;
+}
+function animateResultTotals(result) {
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ const start=resultShownAt+Number(result.dataset.countStart);
+ if(performance.now()>=start+resultTiming.countDuration)return;
+ const counters=[...result.querySelectorAll('.result-total-count')].map(element=>({
+  element, values:element.dataset.totals.split('/').map(value=>value===''?null:Number(value))
+ }));
+ result.classList.add('counting-result');
+ const frame=now=>{
+  if(!result.isConnected)return;
+  const progress=Math.max(0,(now-start)/resultTiming.countDuration);
+  if(progress>=1){
+   result.classList.remove('counting-result');
+   return;
+  }
+  const fraction=1-(1-progress)**3;
+  for(const {element,values} of counters){
+   element.textContent=values.map(value=>value===null?val(null):val(Math.floor(value*fraction))).join('/');
+  }
+  requestAnimationFrame(frame);
+ };
+ frame(performance.now());
+}
 function render(s) {
+ const previous=current;
+ if(s.scene==='result'&&(previous?.scene!=='result'||previous.matchId!==s.matchId||(previous.cover.visible&&!s.cover.visible))) {
+  resultShownAt=performance.now();
+ }
  current=s; applyLayout(s.layout); const blue=s.teams[s.sides.blue],red=s.teams[s.sides.red];
- const objectLine=id=>Object.keys(names).map(k=>`${names[k]} ${s.events.filter(e=>e.team===id&&e.kind===k).length}`).join('　');
- if(s.scene==='game') stage.innerHTML=`<div class="score-strip"><div class="team-score blue">${logo(blue)}<strong>${esc(blue.name)}</strong><b>${val(blue.kills)}</b></div><div class="score-middle"><small>LIVE MATCH</small><strong>${gold(s)}</strong></div><div class="team-score red"><b>${val(red.kills)}</b><strong>${esc(red.name)}</strong>${logo(red)}</div><div class="object-line blue">${objectLine(s.sides.blue)}</div><div class="object-line red">${objectLine(s.sides.red)}</div></div>`;
- else if(s.scene==='draft') stage.innerHTML=renderChampionDraft(s);
- else stage.innerHTML=`<div class="full-scene result"><div class="scene-title"><small>MATCH RESULT</small><h1>${s.winner?esc(s.teams[s.winner].name)+' · VICTORY':'勝利チーム未確定'}</h1><p>${gold(s)} / ${esc(s.damageLabel)}</p></div><div class="result-grid">${['blue','red'].map(side=>{const t=s.teams[s.sides[side]];return `<section class="${side}"><h2>${logo(t)}${esc(t.name)}</h2><table><thead><tr><th>PLAYER / CHAMPION</th><th>K / D / A</th><th>DAMAGE</th></tr></thead><tbody>${t.players.map(p=>`<tr><td>${esc(p.name)}<small>${esc(Champions.find(p.champion)?.name||p.champion||'未設定')}</small></td><td>${val(p.kills)} / ${val(p.deaths)} / ${val(p.assists)}</td><td>${val(p.damage)}</td></tr>`).join('')}</tbody></table></section>`;}).join('')}</div>${damageChart(s)}</div>`;
- stage.insertAdjacentHTML('beforeend','<div id="effect-slot"></div>'); effectKey=null; tick();
- if(s.cover.visible) stage.insertAdjacentHTML('beforeend',`<div class="cover"><div class="cover-mark">Ⅱ</div><small>BROADCAST INTERMISSION</small><h1>${esc(s.cover.title)}</h1><p>${esc(s.cover.subtitle)}</p><div>${logo(blue)}<span>VS</span>${logo(red)}</div></div>`);
- if(s.demo)stage.insertAdjacentHTML('beforeend','<div class="demo-stamp">EXHIBITION / 架空の試験データ</div>');
+ if(s.scene==='game') sceneContent.innerHTML=renderGame(blue,red);
+ else if(s.scene==='draft'){
+  const sameDraft=previous?.scene==='draft'&&previous.matchId===s.matchId&&previous.sides.blue===s.sides.blue;
+  sceneContent.innerHTML=renderChampionDraft(s,sameDraft?previous:null);
+  fitDraftTags();
+  for(const slot of sceneContent.querySelectorAll('[data-reveal="pending"]'))playDraftReveal(slot);
+ }
+ else {
+  sceneContent.innerHTML=renderResult(s);
+  if(!s.cover.visible)animateResultTotals(sceneContent.firstElementChild);
+ }
+ updateSponsors(s);
+ tick();
+ if(s.cover.visible) sceneContent.insertAdjacentHTML('beforeend',`<div class="cover"><div class="cover-mark">Ⅱ</div><small>BROADCAST INTERMISSION</small><h1>${esc(s.cover.title)}</h1><p>${esc(s.cover.subtitle)}</p><div>${logo(blue)}<span>VS</span>${logo(red)}</div></div>`);
+ if(s.demo)sceneContent.insertAdjacentHTML('beforeend','<div class="demo-stamp">EXHIBITION / 架空の試験データ</div>');
  if(artEnabled)applySceneArt();
 }
 function applySceneArt(){
@@ -56,7 +283,51 @@ async function refreshArt(){
  applySceneArt();
  parent.postMessage({type:'art-status',statuses:Object.fromEntries(entries.map(([scene,status])=>[scene,status]))},location.origin);
 }
-function tick(){if(!current)return;const e=current.effect;const key=e&&e.until>Date.now()?e.id:null;if(key===effectKey)return;effectKey=key;document.querySelector('#effect-slot').innerHTML=key?`<div class="acquisition ${current.sides.blue===e.team?'blue':'red'}"><small>OBJECTIVE SECURED</small><strong>${names[e.kind]}</strong><span>${esc(current.teams[e.team].name)}</span></div>`:'';}
+function tick(){
+ if(current?.scene!=='game'||current.cover.visible){
+  if(effectKey!==null)effectSlot.replaceChildren();
+  effectKey=null;
+  return;
+ }
+ const effect=current?.effect;
+ const remaining=effect?effect.until-Date.now():0;
+ const exitDuration=reducedMotion.matches?0:objectiveMotion.exit;
+ if(effect&&effect.id!==effectKey&&remaining>0){
+  effectKey=effect.id;
+  const enterDuration=Math.min(objectiveMotion.enter,Math.max(0,remaining-exitDuration));
+  showObjective(effect,reducedMotion.matches?0:enterDuration);
+ }
+ const card=effectSlot.firstElementChild;
+ if(!card||card.hasAttribute('data-exiting'))return;
+ const sameEffect=effect?.id===effectKey;
+ if(sameEffect&&remaining>exitDuration)return;
+ const duration=sameEffect?remaining:exitDuration;
+ if(duration<=0){
+  card.remove();
+  return;
+ }
+ card.setAttribute('data-exiting','');
+ const {opacity,transform}=getComputedStyle(card);
+ for(const animation of card.getAnimations())animation.cancel();
+ card.animate([{opacity,transform},{opacity:0,transform:objectiveMotion.offset}],
+  {duration,easing:'ease-in',fill:'forwards'}).onfinish=()=>card.remove();
+}
+function showObjective(effect,duration){
+ const objective=objectives[effect.kind];
+ const team=current.teams[effect.team];
+ effectSlot.innerHTML=`<div class="objective-notice">
+  <img class="objective-frame outer" src="/game-figma/objective-outer.svg" alt="">
+  <img class="objective-frame inner" src="/game-figma/objective-inner.svg" alt="">
+  <div class="objective-content">
+   <div class="objective-team">${gameIdentity(team)}</div>
+   <p class="objective-title">${objective.title}</p>
+   <p class="objective-description">${objective.description}</p>
+  </div>
+ </div>`;
+ if(duration>0)effectSlot.firstElementChild.animate(
+  [{opacity:0,transform:objectiveMotion.offset},{opacity:1,transform:'translateY(0)'}],
+  {duration,easing:'ease-out'});
+}
 setInterval(tick,100);
 if(previewMode) addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==parent)return;
@@ -70,9 +341,4 @@ function applyLayout(layout) {
  stage.className=l.preset==='worlds'?'layout-worlds':'layout-classic';
  for(const key of ['scoreX','scoreY','scoreWidth','effectX','effectY','draftRailWidth','draftTopHeight','draftBottomHeight'])
   stage.style.setProperty('--'+key,Number(l[key])+'px');
-}
-function damageChart(s) {
- const teams=['blue','red'].map(side=>s.teams[s.sides[side]]);
- const max=Math.max(1,...teams.flatMap(t=>t.players.map(p=>p.damage||0)));
- return `<div class="damage-comparison"><h3>${esc(s.damageLabel)}</h3>${Array.from({length:5},(_,i)=>`<div class="damage-pair"><span>${esc(teams[0].players[i].name)}</span><div class="damage-track left"><i style="width:${(teams[0].players[i].damage||0)/max*100}%"></i><b>${val(teams[0].players[i].damage)}</b></div><small>${i+1}</small><div class="damage-track right"><i style="width:${(teams[1].players[i].damage||0)/max*100}%"></i><b>${val(teams[1].players[i].damage)}</b></div><span>${esc(teams[1].players[i].name)}</span></div>`).join('')}</div>`;
 }

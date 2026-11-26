@@ -11,9 +11,11 @@ const Champions = (()=>{
  const find=v=>index.get(normalize(v));
  const get=(s,step)=>{const t=s.teams[s.sides[step.side]];return step.kind==='ban'?t.bans[step.slot]:t.players[step.slot].champion;};
  const set=(s,step,value)=>{const t=s.teams[s.sides[step.side]];if(step.kind==='ban')t.bans[step.slot]=value;else t.players[step.slot].champion=value;};
- const active=s=>s.draftFlow?.enabled && s.draftFlow.step<20?steps[s.draftFlow.step]:null;
+ const redFirstSteps=steps.map(step=>({...step,side:step.side==='blue'?'red':'blue'}));
+ const order=s=>s.draftFlow?.firstSide==='red'?redFirstSteps:steps;
+ const active=s=>s.draftFlow?.enabled ? order(s)[s.draftFlow.step]??null : null;
  const label=step=>`${step.side==='blue'?'BLUE':'RED'} TEAM ${step.kind.toUpperCase()} ${step.slot+1}`;
  const used=(s,value,except)=>steps.some(step=>!(except&&step.side===except.side&&step.kind===except.kind&&step.slot===except.slot)&&normalize(find(get(s,step))?.id||get(s,step))===normalize(find(value)?.id||value));
- return {ready,steps,find,get,set,active,label,used,normalize,get items(){return items;}};
+ return {ready,steps,order,find,get,set,active,label,used,normalize,get items(){return items;}};
 })();
 if(typeof module!=='undefined')module.exports=Champions;

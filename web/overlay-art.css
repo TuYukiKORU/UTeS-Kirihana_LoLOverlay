@@ -9,13 +9,6 @@
   pointer-events: none;
 }
 
-.output .score-strip.has-art { overflow: hidden; }
-.output .score-strip.has-art .scene-art {
-  top: calc(-1 * var(--scoreY));
-  left: calc(-1px - var(--scoreX));
-}
-.output .score-strip.has-art .score-middle { background: transparent; }
-
 .output .layout-worlds .champion-draft .scene-art {
   --camera-right: calc(100% - var(--draftRailWidth));
   --camera-bottom: calc(100% - var(--draftBottomHeight));

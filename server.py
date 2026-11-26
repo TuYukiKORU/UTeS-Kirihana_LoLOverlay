@@ -3,6 +3,7 @@ import argparse
 import copy
 import json
 import os
+import re
 import sys
 import socket
 from pathlib import Path
@@ -14,8 +15,19 @@ from layout import DEFAULT_LAYOUT, validate_layout
 
 ROOT = Path(__file__).resolve().parent
 OBJECTS = ('dragon', 'baron', 'herald', 'grubs')
+IMAGE_DATA_PREFIXES = ('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/webp;base64,')
+SPONSOR_DATA_LIMIT = 1_333_400
 DEMO_ART_FILES = {'draft.png', 'game.png', 'result.png', 'cover.png'}
 DEMO_ART_DIR = ROOT / 'assets' / 'overlay-art'
+DRAFT_FIGMA_ASSETS = {
+    'announcement.png', 'ban-panel.png', 'header.png',
+    'ban-badge.svg', 'ban-blue-first.svg', 'ban-blue.svg',
+    'ban-red-first.svg', 'ban-red.svg', 'ban-unselected-red.svg',
+    'roster-blue-mask.svg', 'roster-red-mask.svg',
+}
+RESULT_FIGMA_ASSETS = {'ResultsHeaderBackground.png', 'WinnerBadgeLeft.png', 'GameTimeBadge.png',
+                       'PlayerStatsLeft01.png', 'HeadingDividerLeft.svg'}
+GAME_FIGMA_ASSETS = {'hud-left.svg', 'hud-right.svg', 'objective-outer.svg', 'objective-inner.svg'}
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -36,9 +48,9 @@ def initial_state():
                                         deaths=None, assists=None, damage=None) for i in range(5)],
                           bans=[''] * 5)
     return dict(schema=1, matchId=str(uuid.uuid4()), scene='game', teams=teams,
-                sides={'blue': 'a', 'red': 'b'}, winner=None, events=[],
+                sides={'blue': 'a', 'red': 'b'}, winner=None, events=[], gameTime='', tournamentName='Komaba CUP',
                 cover={'visible': False, 'title': 'まもなく再開します', 'subtitle': 'PLEASE STAND BY'},
-                effect=None, damageLabel='総ダメージ（集計対象未設定）', layout=copy.deepcopy(DEFAULT_LAYOUT))
+                effect=None, sponsors=[], damageLabel='総ダメージ（集計対象未設定）', layout=copy.deepcopy(DEFAULT_LAYOUT))
 
 
 def validate(state):
@@ -54,13 +66,35 @@ def validate(state):
     def number(value):
         if value is not None and (type(value) is not int or value < 0 or value > 100000000):
             raise ValueError('数値は0以上の整数で入力してください')
+    string(state.get('tournamentName', 'Komaba CUP'))
+    game_time = state.get('gameTime', '')
+    string(game_time)
+    if game_time and not re.fullmatch(r'[0-9]{1,3}:[0-5][0-9]', game_time):
+        raise ValueError('試合時間は分:秒で入力してください（例 40:12）')
     string(state['matchId'])
     string(state['damageLabel'])
+    sponsors = state.get('sponsors', [])
+    if not isinstance(sponsors, list) or len(sponsors) > 20:
+        raise ValueError('スポンサー画像は20枚までです')
+    for image in sponsors:
+        string(image, SPONSOR_DATA_LIMIT)
+        if not image.startswith(IMAGE_DATA_PREFIXES):
+            raise ValueError('スポンサー画像はPNG・JPEG・WebPのみ対応しています')
+    if sum(map(len, sponsors)) > SPONSOR_DATA_LIMIT:
+        raise ValueError('スポンサー画像の合計サイズが上限を超えています')
     if 'draftFlow' in state:
         flow = state['draftFlow']
         if (not isinstance(flow, dict) or type(flow.get('enabled')) is not bool
-                or type(flow.get('step')) is not int or not 0 <= flow['step'] <= 20):
+                or type(flow.get('step')) is not int or not 0 <= flow['step'] <= 20
+                or flow.get('firstSide', 'blue') not in ('blue', 'red')):
             raise ValueError('BAN / PICK進行設定が不正です')
+        last = flow.get('last')
+        if last is not None and (type(last) is not int or not 0 <= last < flow['step']):
+            raise ValueError('BAN / PICKの確定手順が不正です')
+        if 'completedAt' in flow:
+            completed_at = flow['completedAt']
+            if flow['step'] != 20 or type(completed_at) is not int or not 0 <= completed_at <= 10**15:
+                raise ValueError('BAN / PICKの完了時刻が不正です')
     if 'layout' in state:
         validate_layout(state['layout'])
     if 'ocrRegions' in state:
@@ -75,8 +109,12 @@ def validate(state):
         raise ValueError('チーム設定が不正です')
     for team in state['teams'].values():
         string(team['name'])
+        string(team.get('tag', ''), 100)
         string(team['logo'], 3000000)
-        if team['logo'] and not team['logo'].startswith(('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/webp;base64,')):
+        scale = team.get('logoScale', 100)
+        if type(scale) is not int or not 25 <= scale <= 200:
+            raise ValueError('チームロゴの表示倍率は25〜200%で指定してください')
+        if team['logo'] and not team['logo'].startswith(IMAGE_DATA_PREFIXES):
             raise ValueError('ロゴはPNG・JPEG・WebPのみ対応しています')
         for key in ('kills', 'gold'):
             number(team[key])
@@ -166,6 +204,23 @@ def handler_for(store, demo_store=None):
             route = urlsplit(self.path).path
             if route == '/state':
                 return self.reply(200, store.read())
+            if route.startswith('/game-figma/'):
+                name = route.removeprefix('/game-figma/')
+                if name in GAME_FIGMA_ASSETS:
+                    return self.reply(200, (ROOT / 'assets' / 'game-figma' / name).read_bytes(), 'image/svg+xml')
+                return self.reply(404, {'error': 'Not found'})
+            if route.startswith('/result-figma/'):
+                name = route.removeprefix('/result-figma/')
+                if name not in RESULT_FIGMA_ASSETS:
+                    return self.reply(404, {'error': 'Not found'})
+                mime = 'image/svg+xml' if name.endswith('.svg') else 'image/png'
+                return self.reply(200, (ROOT / 'assets' / 'result-figma' / name).read_bytes(), mime)
+            if route.startswith('/draft-figma/'):
+                name = route.removeprefix('/draft-figma/')
+                if name not in DRAFT_FIGMA_ASSETS:
+                    return self.reply(404, {'error': 'Not found'})
+                mime = 'image/svg+xml' if name.endswith('.svg') else 'image/png'
+                return self.reply(200, (ROOT / 'assets' / 'draft-figma' / name).read_bytes(), mime)
             if route.startswith('/champions/'):
                 catalog_path = ROOT/'assets'/'champions'/'catalog.json'
                 if not catalog_path.exists():
@@ -173,6 +228,18 @@ def handler_for(store, demo_store=None):
                 if route == '/champions/catalog.json':
                     return self.reply(200, catalog_path.read_bytes())
                 catalog = json.loads(catalog_path.read_text(encoding='utf-8'))
+                if route.startswith('/champions/splash/'):
+                    directory = catalog_path.parent / 'splash'
+                    crop = route.startswith('/champions/splash/cropped-650x150/')
+                    if crop:
+                        directory /= 'cropped-650x150'
+                    suffix = '.png' if crop else '.jpg'
+                    prefix = '/champions/splash/cropped-650x150/' if crop else '/champions/splash/'
+                    if route in {prefix + c['id'] + '_0' + suffix for c in catalog['champions']}:
+                        path = directory / route.rsplit('/', 1)[-1]
+                        if path.is_file():
+                            return self.reply(200, path.read_bytes(), 'image/png' if crop else 'image/jpeg')
+                    return self.reply(404, {'error': 'Not found'})
                 if route not in {c['image'] for c in catalog['champions']}:
                     return self.reply(404, {'error': 'Not found'})
                 return self.reply(200, (catalog_path.parent/route.rsplit('/',1)[-1]).read_bytes(), 'image/png')
@@ -210,6 +277,10 @@ def handler_for(store, demo_store=None):
                      '/watch.js': ('watch.js', 'text/javascript; charset=utf-8'),
                      '/watch.css': ('watch.css', 'text/css; charset=utf-8'),
                      '/champions.js': ('champions.js', 'text/javascript; charset=utf-8'),
+                     '/team-display.js': ('team-display.js', 'text/javascript; charset=utf-8'),
+                     '/draft-overlay.css': ('draft-overlay.css', 'text/css; charset=utf-8'),
+                     '/result-overlay.css': ('result-overlay.css', 'text/css; charset=utf-8'),
+                     '/game-overlay.css': ('game-overlay.css', 'text/css; charset=utf-8'),
                      '/draft-control.js': ('draft-control.js', 'text/javascript; charset=utf-8'),
                      '/demo': ('demo.html', 'text/html; charset=utf-8'),
                      '/demo.js': ('demo.js', 'text/javascript; charset=utf-8'),

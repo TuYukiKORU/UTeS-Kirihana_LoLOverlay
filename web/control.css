@@ -44,6 +44,8 @@
 .control-editor .stats-row .stat-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .control-editor .logo-upload { flex-wrap: wrap; gap: 8px; }
 .control-editor .logo-upload label { flex-basis: 100%; }
+.logo-upload .team-logo { width: 60px; height: 60px; flex: none; }
+.logo-upload input[type="range"] { width: 100%; }
 
 @media (max-width: 1050px) {
   .control-workspace { grid-template-columns: minmax(0, 1fr); }
@@ -56,4 +58,10 @@
   .control header h1 { font-size: 24px; }
   .control .publish-bar button { min-width: 0; padding-inline: 10px; }
   .broadcast-status { font-size: 13px; }
+}
+.sponsor-controls .events img {
+  width: 120px;
+  height: 45px;
+  object-fit: contain;
+  background: #020604;
 }

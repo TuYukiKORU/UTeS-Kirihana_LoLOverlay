@@ -24,5 +24,15 @@ const C=require('../web/champions.js');
  assert.equal(C.used(s,catalog.champions[0].id,C.steps[0]),false);
  s.draftFlow.step=20;assert.equal(C.active(s),null);
  s.draftFlow.step=0;assert.equal(C.get(s,C.active(s)),catalog.champions[0].id);
+ for(const firstSide of ['blue','red']){
+  s.draftFlow.firstSide=firstSide;
+  const expectedSides='ABABABABBAABBABABAAB';
+  const order=C.order(s);
+  assert.equal(order.map(turn=>turn.side===firstSide?'A':'B').join(''),expectedSides);
+  for(let i=0;i<20;i++){
+   s.draftFlow.step=i;
+   assert.equal(C.active(s),order[i]);
+  }
+ }
  console.log('Draft order, 20 unique slots, side mapping, aliases, duplicates, rewind and completion passed.');
 })();

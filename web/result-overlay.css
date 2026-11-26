@@ -1,0 +1,231 @@
+/* Figma RESULT (8:156), in the shared 1920 × 1080 stage. */
+.figma-result {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background-color: #f2f2f2;
+  background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 1920 1080' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><g transform='matrix(5.8783e-15 54 -96 3.3065e-15 960 540)' opacity='1'><rect height='190' width='190' fill='url(%23grad)' id='quad' shape-rendering='crispEdges'/><use href='%23quad' transform='scale(1 -1)'/><use href='%23quad' transform='scale(-1 1)'/><use href='%23quad' transform='scale(-1 -1)'/></g><defs><linearGradient id='grad' gradientUnits='userSpaceOnUse' x2='5' y2='5'><stop stop-color='rgba(250,245,231,1)' offset='0'/><stop stop-color='rgba(214,207,188,0.61)' offset='0.5'/><stop stop-color='rgba(178,170,144,0.22)' offset='1'/></linearGradient></defs></svg>");
+  background-size: 100% 100%;
+  color: #000;
+  font: 800 32px/normal "Noto Serif JP", serif;
+}
+.result-header, .result-highlight {
+  position: absolute;
+  top: 0;
+  height: 150px;
+  border: 2px solid #b79940;
+}
+.result-header {
+  width: 100%;
+  background: url("/result-figma/ResultsHeaderBackground.png") center/cover;
+  animation: result-banner-open 440ms cubic-bezier(.2,.7,.2,1) calc(390ms - var(--result-elapsed)) both;
+}
+.result-highlight {
+  width: 961.533px;
+  background: linear-gradient(90deg,#b79940,#51441c);
+  animation: result-banner-left 440ms cubic-bezier(.2,.7,.2,1) calc(390ms - var(--result-elapsed)) both;
+}
+.result-highlight.red {
+  right: 0;
+  background: linear-gradient(270deg,#b79940,#51441c);
+  animation-name: result-banner-right;
+}
+.result-team {
+  position: absolute;
+  top: 18.56px;
+  display: flex;
+  align-items: center;
+  gap: 34.134px;
+  max-width: 740px;
+  white-space: nowrap;
+  color: white;
+  filter: drop-shadow(0 0 6.095px #0009);
+  animation: result-fade-in 280ms ease-out calc(780ms - var(--result-elapsed)) both;
+}
+.result-team.blue { left: 72px; }
+.result-team.red { right: 86px; flex-direction: row-reverse; }
+.result-tag { font-size: 72.239px; }
+.result-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 31.696px;
+  letter-spacing: 6.3391px;
+  background: linear-gradient(white,#ccc);
+  background-clip: text;
+  color: transparent;
+}
+.result-logo, .figma-result .result-logo .team-logo { width: 112.874px; height: 112.874px; flex: none; }
+.result-logo img { object-fit: cover; }
+.result-win, .result-clock {
+  position: absolute;
+  border: 2px solid #b79940;
+  text-align: center;
+  color: white;
+}
+.result-win {
+  top: 123.35px;
+  width: 243.499px;
+  height: 53.298px;
+  display: grid;
+  place-content: center;
+  border-radius: 63px;
+  background: url("/result-figma/WinnerBadgeLeft.png") center/cover;
+  letter-spacing: 9.6px;
+  animation: result-win-in 280ms ease-out calc(1040ms - var(--result-elapsed)) both;
+}
+.result-win.blue { left: 300.88px; }
+.result-win.red { right: 300.88px; }
+.result-clock {
+  left: 823.34px;
+  top: -61.66px;
+  width: 273.323px;
+  height: 273.323px;
+  border-radius: 50%;
+  padding-top: 94px;
+  background: url("/result-figma/GameTimeBadge.png") center/cover;
+  font-size: 26.209px;
+  z-index: 1;
+  animation: result-clock-in 440ms cubic-bezier(.22,.72,.26,1) calc(0ms - var(--result-elapsed)) both;
+}
+.result-clock strong { display: block; margin-top: -10.921px; font-size: 61.697px; font-weight: 900; }
+.result-summary {
+  position: absolute;
+  top: 194.6px;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  gap: 676px;
+  font-size: 96px;
+  letter-spacing: 9.6px;
+}
+.result-heading {
+  position: absolute;
+  left: 757.51px;
+  top: 263.6px;
+  display: flex;
+  gap: 22px;
+  align-items: center;
+  font-size: 24px;
+  letter-spacing: 2.4px;
+}
+.result-summary, .result-heading { animation: result-fade-in 220ms ease-out var(--count-delay) both; }
+.result-total { position: relative; }
+.result-total-count { position: absolute; inset: 0; text-align: center; display: none; }
+.counting-result .result-total-final { opacity: 0; }
+.counting-result .result-total-count { display: block; }
+.result-roster { position: absolute; top: 369.21px; left: 0; }
+.result-roster.red { left: 962.24px; }
+.result-row, .result-center-line > span {
+  height: 128px;
+  animation: result-fade-in var(--row-fade) ease-out var(--row-delay) both;
+}
+.result-row {
+  position: relative;
+  display: flex;
+  --damage-delay: calc(var(--row-delay) + var(--row-fade));
+}
+.result-face { width: 128px; height: 128px; }
+.figma-result .result-face img { display: block; width: 128px; height: 128px; object-fit: cover; padding: 0; border: 0; }
+.result-stats {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 833.533px;
+  gap: 64px;
+  color: white;
+  background: url("/result-figma/PlayerStatsLeft01.png") center/cover;
+}
+.result-roster.red .result-face { position: absolute; left: 829.76px; }
+.result-roster.red .result-stats { flex-direction: row-reverse; }
+.result-damage-fill {
+  position: absolute;
+  z-index: -1;
+  inset: 0 auto 0 0;
+  width: var(--damage-width);
+  overflow: hidden;
+  pointer-events: none;
+  transform-origin: left;
+  background: linear-gradient(180deg, rgb(183 153 64 / 28%), rgb(135 110 49 / 22%));
+  box-shadow: inset 0 -1px rgb(183 153 64 / 36%);
+  animation: result-damage-grow 1050ms cubic-bezier(.22,.72,.26,1) var(--damage-delay) both;
+}
+.result-roster.blue .result-damage-fill {
+  inset: 0 0 0 auto;
+  transform-origin: right;
+}
+.result-damage-fill > span {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgb(227 196 113 / 18%) 45%, rgb(227 196 113 / 27%) 65%, transparent);
+  clip-path: polygon(8% 0, 57% 0, 85% 34%, 72% 61%, 100% 100%, 52% 100%, 23% 61%, 36% 34%);
+  animation: result-damage-wave var(--damage-wave-duration) cubic-bezier(.32,.13,.32,1) var(--damage-delay) both;
+}
+.result-roster.blue .result-damage-fill > span { scale: -1 1; }
+@keyframes result-damage-grow {
+  from { transform: scaleX(0); }
+}
+@keyframes result-damage-wave {
+  from { translate: -100% 0; }
+  to { translate: 100% 0; }
+}
+.result-roster.blue .result-damage-fill > span { animation-name: result-damage-wave-blue; }
+@keyframes result-damage-wave-blue {
+  from { translate: 100% 0; }
+  to { translate: -100% 0; }
+}
+.result-cell { width: 203px; text-align: left; letter-spacing: .1em; }
+.result-cell small, .result-cell span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.result-cell small { font-size: 16px; letter-spacing: 1.6px; }
+.result-roster.blue .result-cell:first-child { margin-right: -32px; width: 235px; }
+.result-roster.red .result-cell:first-child { margin-left: -32px; width: 235px; }
+.result-cell:nth-child(2) { text-align: center; }
+.result-roster.blue .result-cell:nth-child(3), .result-roster.red .result-cell:first-child { text-align: right; }
+.result-center-line {
+  position: absolute;
+  top: 369.21px;
+  left: 955px;
+  width: 10px;
+}
+.result-center-line > span {
+  display: block;
+  background: #685e3d;
+}
+.result-event {
+  position: absolute;
+  left: 955px;
+  top: 1021.6px;
+  transform: translateX(-50%);
+  max-width: 1900px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  letter-spacing: 3.2px;
+}
+@keyframes result-clock-in {
+  from { transform: translateY(-212px); }
+}
+@keyframes result-banner-open {
+  from { clip-path: inset(0 50%); }
+  to { clip-path: inset(0); }
+}
+@keyframes result-banner-left {
+  from { clip-path: inset(0 0 0 100%); }
+  to { clip-path: inset(0); }
+}
+@keyframes result-banner-right {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+@keyframes result-fade-in {
+  from { opacity: 0; }
+}
+@keyframes result-win-in {
+  from { opacity: 0; transform: translateY(-8px) scale(.96); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .figma-result * { animation: none; }
+  .counting-result .result-total-final { opacity: 1; }
+  .counting-result .result-total-count, .result-damage-fill > span { display: none; }
+}

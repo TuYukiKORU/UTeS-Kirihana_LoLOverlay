@@ -4,9 +4,13 @@ const publishEndpoint=demoMode?'/demo/publish':'/publish';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const objects={dragon:'ドラゴン',baron:'バロン',herald:'ヘラルド',grubs:'ヴォイドグラブ'};
+const sponsorDataLimit=1_333_400;
+const sponsorCountLimit=20;
+const imageTypes=['image/png','image/jpeg','image/webp'];
 const sceneLabels={draft:'BAN / PICK',game:'試合中',result:'試合結果',cover:'中断'};
 const sceneTabs={draft:'draft',game:'match',result:'result',cover:'cover'};
 let output, outputGeneration=0;
+let draftCursor, draftFirstSide;
 let draft,live,revision=0,tab=new URLSearchParams(location.search).get('tab')==='vision'?'vision':'teams',dirty=false,busy=false,objectiveTeam='a',objectiveKind='dragon';
 function message(text,error=false){if(demoMode)text=text.replaceAll('本番','試験表示');$('#message').textContent=text;$('#message').className=error?'error':'';}
 function confirmAction(text){
@@ -53,46 +57,149 @@ function setTab(next){
 }
 function changed(){dirty=true;showBroadcastStatus();showScenePicker();preview();}
 function field(label,path,value,type='text'){return `<label>${esc(label)}<input data-path="${path}" type="${type}" ${type==='number'?'min="0" max="100000000" step="1"':'maxlength="100"'} value="${esc(value)}" placeholder="${type==='number'?'未入力':'未設定'}"></label>`;}
+function teamLogoFields(team,id){
+ const scale=TeamDisplay.logoScale(team.logoScale);
+ return `<label>チーム略称（#を除いて5文字まで）
+  <input data-team-tag="${id}" value="${esc(TeamDisplay.tag(team.tag))}" placeholder="未設定">
+ </label><div class="logo-upload">
+  ${team.logo?`<span class="team-logo"><img src="${esc(team.logo)}" alt="チームロゴ" style="--logo-scale:${scale/100}"></span>`:'<span class="logo-placeholder">LOGO</span>'}
+  <label>ローカル画像<input type="file" data-logo="${id}" accept="image/png,image/jpeg,image/webp"></label>
+  <button data-action="remove-logo" data-team="${id}">解除</button>
+  <label>ロゴの表示倍率 <output for="logo-scale-${id}">${scale}%</output>
+   <input type="range" id="logo-scale-${id}" data-logo-scale="${id}" min="${TeamDisplay.minLogoScale}" max="${TeamDisplay.maxLogoScale}" value="${scale}" ${team.logo?'':'disabled'}>
+  </label>
+  <button data-action="reset-logo-scale" data-team="${id}" ${team.logo?'':'disabled'}>100%に戻す</button>
+ </div><p class="hint">PNG / JPEG / WebP・2MB以下。表示倍率は配信内のすべてのチームロゴ表示に適用されます。</p>`;
+}
 function select(label,path,value,options){return `<label>${label}<select data-path="${path}">${Object.entries(options).map(([k,v])=>`<option value="${k}" ${String(value??'')===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;}
 function teamOptions(){return {a:draft.teams.a.name,b:draft.teams.b.name};}
+function renderSponsorControls(){
+ const images=draft.sponsors??[];
+ return `<article class="panel sponsor-controls">
+  <h2>スポンサーバナー</h2>
+  <label>画像ファイルを追加<input id="sponsor-files" type="file" accept="${imageTypes.join(',')}" multiple></label>
+  <p class="hint">PNG / JPEG / WebP・20枚まで、合計1 MBまで。登録順に10秒ごとに切り替わります。</p>
+  <ol class="events">${images.map((image,index)=>`<li>
+   <img src="${esc(image)}" alt="スポンサー画像 ${index+1}">
+   <button data-action="remove-sponsor" data-index="${index}">削除</button>
+  </li>`).join('')}</ol>
+ </article>`;
+}
+async function readImage(file){
+ const data=await new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve(reader.result);
+  reader.onerror=()=>reject(reader.error);
+  reader.readAsDataURL(file);
+ });
+ const image=new Image();
+ image.src=data;
+ await image.decode();
+ return data;
+}
+async function addSponsors(files){
+ if(!files.length)return;
+ const target=draft;
+ const saved=target.sponsors;
+ const previous=saved??[];
+ if(previous.length+files.length>sponsorCountLimit||
+    files.some(file=>!imageTypes.includes(file.type))||
+    files.reduce((total,file)=>total+4*Math.ceil(file.size/3)+23,previous.reduce((total,image)=>total+image.length,0))>sponsorDataLimit){
+  message('PNG / JPEG / WebP、20枚まで、合計1 MB以内で選んでください。',true);
+  return;
+ }
+ try{
+  const images=await Promise.all(files.map(readImage));
+  if(draft!==target||draft.sponsors!==saved){
+   message('下書きが更新されました。スポンサー画像を選び直してください。',true);
+   return;
+  }
+  draft.sponsors=[...previous,...images];
+  changed();
+  render();
+ }catch{message('スポンサー画像を読み込めませんでした。',true);}
+}
 function render(){if(!draft)return;
  $('#vision').hidden=tab!=='vision'; if(tab==='vision')window.dispatchEvent(new Event('vision-open'));
  const teamPanels=fn=>`<div class="two-col">${['blue','red'].map(side=>{let id=draft.sides[side],t=draft.teams[id];return `<article class="panel ${side}"><div class="panel-heading"><h2>${esc(t.name)}</h2><span class="badge">${side.toUpperCase()} / TEAM ${id.toUpperCase()}</span></div>${fn(t,id)}</article>`;}).join('')}</div>`;
  let html='';
- if(tab==='teams') html=`<div class="toolbar"><p>チームIDに選手・記録を保持します。サイド交換で記録は移動しません。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${field('チーム名',`teams.${id}.name`,t.name)}<div class="logo-upload">${t.logo?`<img src="${esc(t.logo)}" alt="チームロゴ">`:'<span class="logo-placeholder">LOGO</span>'}<label>ローカル画像<input type="file" data-logo="${id}" accept="image/png,image/jpeg,image/webp"></label><button data-action="remove-logo" data-team="${id}">解除</button></div><p class="hint">PNG / JPEG / WebP・2MB以下。画像を保存データ内に保持します。</p><div class="players">${t.players.map((p,i)=>field(`選手 ${i+1}`,`teams.${id}.players.${i}.name`,p.name)).join('')}</div>`);
+ if(tab==='teams') html=`<div class="toolbar"><p>チームIDに選手・記録を保持します。サイド交換で記録は移動しません。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${field('チーム名',`teams.${id}.name`,t.name)}${teamLogoFields(t,id)}<div class="players">${t.players.map((p,i)=>field(`選手 ${i+1}`,`teams.${id}.players.${i}.name`,p.name)).join('')}</div>`);
  if(tab==='match') html=teamPanels((t,id)=>`${field('キル数',`teams.${id}.kills`,t.kills,'number')}${field('チーム合計ゴールド',`teams.${id}.gold`,t.gold,'number')}`)+`<article class="panel"><h2>オブジェクト獲得</h2><div class="two-col"><label>獲得チーム<select id="objective-team">${Object.entries(teamOptions()).map(([id,n])=>`<option value="${id}" ${id===objectiveTeam?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>種類<select id="objective-kind">${Object.entries(objects).map(([id,n])=>`<option value="${id}" ${id===objectiveKind?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="button-row"><button data-action="effect">演出をプレビュー</button><button data-action="record">取得を記録（下書き）</button><button data-action="stop">演出を終了</button></div><p class="hint">演出は6秒間。再生だけでは取得数を加算しません。本番反映時に演出が始まります。</p><ul class="events">${draft.events.map(e=>`<li><span>${esc(draft.teams[e.team].name)} · ${objects[e.kind]}</span><button data-action="delete-event" data-id="${esc(e.id)}">取消</button></li>`).join('')||'<li>取得記録なし</li>'}</ul></article>`;
  if(tab==='cover') html=`<article class="panel"><h2>中断画面</h2>${field('見出し','cover.title',draft.cover.title)}${field('補足','cover.subtitle',draft.cover.subtitle)}<p class="hint">プレビューで「中断」を選ぶと、画面全体を覆うふた絵を確認できます。</p></article>`;
  if(tab==='draft')html=renderDraftControls();
- if(tab==='result')html=`<article class="panel"><h2>試合結果</h2><div class="two-col">${select('勝利チーム','winner',draft.winner,{'':'未確定',...teamOptions()})}${field('ダメージの集計対象','damageLabel',draft.damageLabel)}</div><p class="hint">最終ゴールドは「試合・演出」の値を使用します。未確認の値は空欄にしてください。</p></article>`+teamPanels((t,id)=>t.players.map((p,i)=>`<div class="stats-row"><h3>${esc(p.name)} <small>${esc(Champions.find(p.champion)?.name||p.champion)}</small></h3><div class="stat-inputs">${[['K','kills'],['D','deaths'],['A','assists'],['総ダメージ','damage']].map(([label,key])=>field(label,`teams.${id}.players.${i}.${key}`,p[key],'number')).join('')}</div></div>`).join(''));
+ if(tab==='result')html=`<article class="panel"><h2>試合結果</h2><div class="two-col">${select('勝利チーム','winner',draft.winner,{'':'未確定',...teamOptions()})}${field('試合時間（分:秒）','gameTime',draft.gameTime)}${field('大会名','tournamentName',draft.tournamentName??'Komaba CUP')}${field('ダメージの集計対象','damageLabel',draft.damageLabel)}</div><p class="hint">試合時間は 40:12 の形式で入力してください。未確認の値は空欄にしてください。</p></article>`+teamPanels((t,id)=>t.players.map((p,i)=>`<div class="stats-row"><h3>${esc(p.name)} <small>${esc(Champions.find(p.champion)?.name||p.champion)}</small></h3><div class="stat-inputs">${[['K','kills'],['D','deaths'],['A','assists'],['総ダメージ','damage']].map(([label,key])=>field(label,`teams.${id}.players.${i}.${key}`,p[key],'number')).join('')}</div></div>`).join(''));
  if(tab==='storage')html=`<div class="two-col"><article class="panel"><h2>保存・復元</h2><p>本番反映時に、このPCの <code>data/live.json</code> へ自動保存します。操作画面の下書きはJSONで別途保存できます。</p><div class="button-row"><button data-action="export">下書きをJSON保存</button><button data-action="reload">本番から読み直す</button></div><label>JSONをプレビューへ読み込む<input id="import" type="file" accept=".json,application/json"></label><p class="hint">読込だけでは本番表示は変わりません。確認後に本番へ反映してください。</p></article><article class="panel"><h2>次の試合</h2><p>名前・ロゴ・サイドを残し、キル・ゴールド・取得記録・BAN / PICK・個人スタッツ・勝敗を空にします。ふた絵は表示している場合そのまま維持します。</p><button data-action="reset" class="danger">下書きの試合データをリセット</button><h3>OBSブラウザソース</h3><code>${esc(location.origin)}/overlay</code><p>幅1920 / 高さ1080。操作画面ではなく、このURLを指定してください。</p></article></div>`;
+ if(tab==='match')html+=renderSponsorControls();
  $('#editor').innerHTML=demoMode?html.replaceAll('本番','試験表示').replaceAll('data/live.json','data/demo.json').replaceAll(`${location.origin}/overlay`,`${location.origin}/overlay?demo=1`):html;
 }
 function assign(path,value){const keys=path.split('.');let obj=draft;for(const k of keys.slice(0,-1))obj=obj[k];obj[keys.at(-1)]=value;}
+function updateTeamTag(input){
+ const id=input.dataset.teamTag;
+ if(!id)return;
+ const tag=TeamDisplay.tag(input.value);
+ if(input.value!==tag)input.value=tag;
+ if(draft.teams[id].tag!==tag){
+  draft.teams[id].tag=tag;
+  changed();
+ }
+}
+$('#editor').addEventListener('compositionend',e=>updateTeamTag(e.target));
+$('#editor').addEventListener('input',e=>{
+ const input=e.target;
+ if(input.dataset.teamTag&&!e.isComposing)updateTeamTag(input);
+ const id=input.dataset.logoScale;
+ if(!id)return;
+ const scale=TeamDisplay.logoScale(Number(input.value));
+ draft.teams[id].logoScale=scale;
+ const fields=input.closest('.logo-upload');
+ fields.querySelector('output').value=`${scale}%`;
+ fields.querySelector('.team-logo img').style.setProperty('--logo-scale',scale/100);
+ changed();
+});
 $('#editor').addEventListener('input',e=>{const path=e.target.dataset.path;if(!path)return;let v=e.target.type==='checkbox'?e.target.checked:e.target.value;if(e.target.type==='number'){if(!e.target.checkValidity())return;v=v===''?null:Number(v);}if(path==='winner'&&v==='')v=null;assign(path,v);changed();});
 $('#editor').addEventListener('change',async e=>{
  if(e.target.id==='objective-team')objectiveTeam=e.target.value;
  if(e.target.id==='objective-kind')objectiveKind=e.target.value;
+ if(e.target.id==='sponsor-files'){
+  const files=Array.from(e.target.files);
+  await addSponsors(files);
+  e.target.value='';
+  return;
+ }
  const id=e.target.dataset.logo;
- if(id){const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>2000000){message('PNG / JPEG / WebP、2MB以下の画像を選んでください。',true);return;}try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f);});const img=new Image();img.src=data;await img.decode();draft.teams[id].logo=data;changed();render();}catch{message('画像を読み込めませんでした。',true);}}
- if(e.target.id==='import'){const f=e.target.files[0];if(!f)return;try{if(f.size>7000000)throw Error();const s=JSON.parse(await f.text());validateImport(s);if(!await confirmAction('現在の下書きを読み込んだデータで置き換えますか？'))return;draft=s;draft.effect=null;changed();render();message('プレビューへ読み込みました。本番は変更していません。');}catch{message('対応する保存JSONではありません。',true);}}
+ if(id){const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>2000000){message('PNG / JPEG / WebP、2MB以下の画像を選んでください。',true);return;}try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f);});const img=new Image();img.src=data;await img.decode();const team=draft.teams[id];if(team.logo!==data)delete team.logoScale;team.logo=data;changed();render();}catch{message('画像を読み込めませんでした。',true);}}
+ if(e.target.id==='import'){const f=e.target.files[0];if(!f)return;try{if(f.size>7000000)throw Error();const s=JSON.parse(await f.text());validateImport(s);if(!await confirmAction('現在の下書きを読み込んだデータで置き換えますか？'))return;draft=s;draftCursor=draftFirstSide=undefined;draft.effect=null;changed();render();message('プレビューへ読み込みました。本番は変更していません。');}catch{message('対応する保存JSONではありません。',true);}}
 });
 function validateImport(s){
- if(s?.draftFlow&&(!Number.isInteger(s.draftFlow.step)||s.draftFlow.step<0||s.draftFlow.step>20||typeof s.draftFlow.enabled!=='boolean'))throw Error();
+ if(s?.sponsors!==undefined&&(!Array.isArray(s.sponsors)||s.sponsors.length>sponsorCountLimit||
+    s.sponsors.some(image=>typeof image!=='string'||!/^data:image\/(png|jpeg|webp);base64,/.test(image))||
+    s.sponsors.reduce((total,image)=>total+image.length,0)>sponsorDataLimit))throw Error();
+ if(s?.draftFlow&&(!Number.isInteger(s.draftFlow.step)||s.draftFlow.step<0||s.draftFlow.step>20||typeof s.draftFlow.enabled!=='boolean'||!['blue','red'].includes(s.draftFlow.firstSide??'blue')||(s.draftFlow.last!=null&&(!Number.isInteger(s.draftFlow.last)||s.draftFlow.last<0||s.draftFlow.last>=s.draftFlow.step))))throw Error();
+ if(s?.draftFlow?.completedAt!==undefined&&
+  (s.draftFlow.step!==20||!Number.isInteger(s.draftFlow.completedAt)||s.draftFlow.completedAt<0||s.draftFlow.completedAt>1e15))throw Error();
  if(!s||s.schema!==1||!['game','draft','result'].includes(s.scene)||typeof s.matchId!=='string'||typeof s.damageLabel!=='string'||!s.sides||Object.keys(s.sides).sort().join()!=='blue,red'||Object.values(s.sides).sort().join()!=='a,b'||![null,'a','b'].includes(s.winner)||!s.cover||typeof s.cover.visible!=='boolean'||typeof s.cover.title!=='string'||typeof s.cover.subtitle!=='string'||!Array.isArray(s.events)||s.events.length>1000)throw Error();
  const str=v=>typeof v==='string'&&v.length<=100;const num=v=>v===null||(Number.isInteger(v)&&v>=0&&v<=100000000);
- for(const id of ['a','b']){const t=s.teams?.[id];if(!t||!str(t.name)||typeof t.logo!=='string'||t.logo.length>3000000||(t.logo&&!/^data:image\/(png|jpeg|webp);base64,/.test(t.logo))||!num(t.kills)||!num(t.gold)||!Array.isArray(t.players)||t.players.length!==5||!Array.isArray(t.bans)||t.bans.length!==5||!t.bans.every(str))throw Error();for(const p of t.players)if(!str(p.name)||!str(p.champion)||!['kills','deaths','assists','damage'].every(k=>num(p[k])))throw Error();}
+ for(const id of ['a','b']){const t=s.teams?.[id];if(!t||!str(t.name)||(t.logoScale!==undefined&&!TeamDisplay.validLogoScale(t.logoScale))||(t.tag!==undefined&&!str(t.tag))||typeof t.logo!=='string'||t.logo.length>3000000||(t.logo&&!/^data:image\/(png|jpeg|webp);base64,/.test(t.logo))||!num(t.kills)||!num(t.gold)||!Array.isArray(t.players)||t.players.length!==5||!Array.isArray(t.bans)||t.bans.length!==5||!t.bans.every(str))throw Error();for(const p of t.players)if(!str(p.name)||!str(p.champion)||!['kills','deaths','assists','damage'].every(k=>num(p[k])))throw Error();}
+ if(s.tournamentName!==undefined&&!str(s.tournamentName))throw Error();
+ if(s.gameTime!==undefined&&(typeof s.gameTime!=='string'||(s.gameTime!==''&&!/^[0-9]{1,3}:[0-5][0-9]$/.test(s.gameTime))))throw Error();
  const ids=new Set();for(const e of s.events){if(!e||!str(e.id)||ids.has(e.id)||!['a','b'].includes(e.team)||!Object.hasOwn(objects,e.kind))throw Error();ids.add(e.id);}
 }
 $('#editor').addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b)return;const action=b.dataset.action;
  if(action==='export'){const url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`lol-overlay-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
  if(action==='reload'){if(await confirmAction('未反映の編集を破棄して、本番から読み直しますか？'))load();return;}
  if(action==='swap')[draft.sides.blue,draft.sides.red]=[draft.sides.red,draft.sides.blue];
- if(action==='remove-logo')draft.teams[b.dataset.team].logo='';
+ if(action==='remove-logo'){
+  const team=draft.teams[b.dataset.team];
+  team.logo='';
+  delete team.logoScale;
+ }
+ if(action==='reset-logo-scale')delete draft.teams[b.dataset.team].logoScale;
+ if(action==='remove-sponsor')draft.sponsors=draft.sponsors.filter((_,index)=>index!==Number(b.dataset.index));
  if(action==='effect')draft.effect={id:crypto.randomUUID(),team:objectiveTeam,kind:objectiveKind,until:Date.now()+6000};
  if(action==='stop')draft.effect=null;
  if(action==='record')draft.events.push({id:crypto.randomUUID(),team:objectiveTeam,kind:objectiveKind});
  if(action==='delete-event')draft.events=draft.events.filter(item=>item.id!==b.dataset.id);
- if(action==='reset'){if(!await confirmAction('下書きの試合情報をリセットしますか？本番は反映するまで変わりません。'))return;draft.draftFlow={enabled:false,step:0};draft.matchId=crypto.randomUUID();draft.events=[];draft.winner=null;draft.effect=null;draft.scene='game';for(const t of Object.values(draft.teams)){t.kills=null;t.gold=null;t.bans=['','','','',''];for(const p of t.players){p.champion='';p.kills=p.deaths=p.assists=p.damage=null;}}}
+ if(action==='reset'){if(!await confirmAction('下書きの試合情報をリセットしますか？本番は反映するまで変わりません。'))return;draftCursor=draftFirstSide=undefined;draft.draftFlow={enabled:false,step:0};draft.matchId=crypto.randomUUID();draft.events=[];draft.winner=null;draft.gameTime='';draft.effect=null;draft.scene='game';for(const t of Object.values(draft.teams)){t.kills=null;t.gold=null;t.bans=['','','','',''];for(const p of t.players){p.champion='';p.kills=p.deaths=p.assists=p.damage=null;}}}
  changed();render();
 });
 $('.control-editor').addEventListener('click',event=>{
@@ -128,6 +235,7 @@ function acceptOutput(data){
 }
 function resetDraft(data){
  acceptOutput(data);
+ draftCursor=draftFirstSide=undefined;
  draft=structuredClone(live);
  draft.effect=null;
  dirty=false;
@@ -162,6 +270,15 @@ async function load(){
   $('#publish').disabled=!draft;
  }
 }
+async function publishState(state){
+ const response=await fetch(publishEndpoint,{
+  method:'POST',headers:{'Content-Type':'application/json'},
+  body:JSON.stringify({revision,state})
+ });
+ const data=await response.json();
+ if(!response.ok)throw Error(data.error);
+ acceptOutput(data);
+}
 $('#publish').addEventListener('click',async()=>{
  if(busy||!draft)return;
  if(![...document.querySelectorAll('#editor input')].every(i=>i.reportValidity()))return;
@@ -171,10 +288,7 @@ $('#publish').addEventListener('click',async()=>{
  const sent=structuredClone(draft);
  if(sent.effect&&sent.effect.id!==live.effect?.id)sent.effect.until=Date.now()+6000;
  try{
-  const response=await fetch(publishEndpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({revision,state:sent})});
-  const data=await response.json();
-  if(!response.ok)throw Error(data.error);
-  acceptOutput(data);
+  await publishState(sent);
   if(JSON.stringify(draft)===snapshot){
    draft=structuredClone(live);
    dirty=false;
@@ -190,7 +304,7 @@ $('#publish').addEventListener('click',async()=>{
  }
 });
 if(demoMode){document.body.classList.add('test-mode');document.title='LoL Overlay · 試験操作';$('#publish').textContent='試験表示へ反映';$('#mode-banner').hidden=false;$('#reset-demo').hidden=false;$('#output-link').href='/overlay?demo=1';$('#output-link').textContent='試験表示 ↗';}
-$('#reset-demo').addEventListener('click',async()=>{if(!await confirmAction('試験用の下書きを初期サンプルに戻しますか？'))return;try{const r=await fetch('/demo/sample');if(!r.ok)throw Error();draft=await r.json();changed();render();message('試験サンプルを読み込みました。試験表示へ反映すると保存されます。');}catch{message('サンプルを読み込めません。',true);}});
+$('#reset-demo').addEventListener('click',async()=>{if(!await confirmAction('試験用の下書きを初期サンプルに戻しますか？'))return;try{const r=await fetch('/demo/sample');if(!r.ok)throw Error();draft=await r.json();draftCursor=draftFirstSide=undefined;changed();render();message('試験サンプルを読み込みました。試験表示へ反映すると保存されます。');}catch{message('サンプルを読み込めません。',true);}});
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 setTab(tab);
 load().then(watchOutput);

@@ -51,12 +51,35 @@ class StateTests(unittest.TestCase):
     def test_logo_and_results_restore(self):
         state = initial_state()
         state['teams']['a']['logo'] = 'data:image/png;base64,aGVsbG8='
+        state['teams']['a']['logoScale'] = 145
         state['teams']['a']['players'][0]['damage'] = 32800
         state['winner'] = 'a'
         state['cover']['visible'] = True
         state['scene'] = 'result'
         self.store.publish(state, 0)
         self.assertEqual(Store(self.path).read()['state'], state)
+
+    def test_logo_scale_is_optional_and_validated(self):
+        state = initial_state()
+        self.assertNotIn('logoScale', validate(state)['teams']['a'])
+        for scale in (25, 100, 200):
+            state['teams']['a']['logoScale'] = scale
+            validate(state)
+        for scale in (24, 201, True, 100.5, '100', None):
+            with self.subTest(scale=scale), self.assertRaises(ValueError):
+                state['teams']['a']['logoScale'] = scale
+                validate(state)
+
+    def test_draft_completion_time_is_optional_and_saved(self):
+        state = initial_state()
+        state['draftFlow'] = dict(enabled=True, step=20)
+        validate(state)
+        state['draftFlow']['completedAt'] = 1760000000000
+        self.store.publish(state, 0)
+        self.assertEqual(Store(self.path).read()['state']['draftFlow'], state['draftFlow'])
+        state['draftFlow']['step'] = 19
+        with self.assertRaises(ValueError):
+            validate(state)
 
     def test_reject_invalid_data_without_changing_disk(self):
         state = initial_state()
