@@ -1,0 +1,12 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="552" height="144" viewBox="0 0 552 144" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path id="Notification Outer Border" d="M16 1H536C537 8.95 542.75 15 551 16V128C542.75 129 537 135.05 536 143H16C15 135.05 9.25 129 1 128V16C9.25 15 15 8.95 16 1Z" fill="url(#paint0_linear_0_13)" stroke-width="2" stroke-linejoin="round" stroke="#937D54"/>
+<defs>
+<linearGradient id="paint0_linear_0_13" x1="171.944" y1="1" x2="171.944" y2="143" gradientUnits="userSpaceOnUse">
+<stop stop-color="#0A1313"/>
+<stop offset="0.22" stop-color="#070E10"/>
+<stop offset="0.64" stop-color="#101719"/>
+<stop offset="0.85" stop-color="#0B1718"/>
+<stop offset="1" stop-color="#102323"/>
+</linearGradient>
+</defs>
+</svg>
