@@ -39,6 +39,9 @@ function showBroadcastStatus(){
  const outdated=draft&&output&&output.revision!==revision;
  badge.textContent=dirty?'未反映の変更あり':outdated?'再読込が必要':draft?'変更なし':output?'読み込み中…':'未接続';
  badge.classList.toggle('pending',Boolean(dirty||outdated));
+ const settingsOnly=draft&&(isLiveDraft()||(tab==='draft'&&!draftFreeEdit));
+ const labelText=settingsOnly?(demoMode?'設定を試験表示へ反映':'設定を本番へ反映'):(demoMode?'試験表示へ反映':'本番へ反映');
+ if($('#publish').textContent!==labelText)$('#publish').textContent=labelText;
 }
 function showScenePicker(){
  for(const button of document.querySelectorAll('#scene-picker button')){
@@ -56,8 +59,10 @@ function setTab(next){
  }
  if(tab==='vision'||tab==='storage')$('#settings-menu').open=true;
  render();
+ if(draft)showBroadcastStatus();
 }
 function changed(){dirty=true;showBroadcastStatus();showScenePicker();preview();}
+function hasUnpublishedDraft(){return JSON.stringify(draft)!==JSON.stringify({...live,effect:null});}
 function field(label,path,value,type='text'){return `<label>${esc(label)}<input data-path="${path}" type="${type}" ${type==='number'?'min="0" max="100000000" step="1"':'maxlength="100"'} value="${esc(value)}" placeholder="${type==='number'?'未入力':'未設定'}"></label>`;}
 function teamLogoFields(team,id){
  const scale=TeamDisplay.logoScale(team.logoScale);
@@ -208,7 +213,7 @@ $('#editor').addEventListener('change',async e=>{
  }
  const id=e.target.dataset.logo;
  if(id){const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>2000000){message('PNG / JPEG / WebP、2MB以下の画像を選んでください。',true);return;}try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f);});const img=new Image();img.src=data;await img.decode();const team=draft.teams[id];if(team.logo!==data)delete team.logoScale;team.logo=data;changed();render();}catch{message('画像を読み込めませんでした。',true);}}
- if(e.target.id==='import'){const f=e.target.files[0];if(!f)return;try{if(f.size>7000000)throw Error();const s=JSON.parse(await f.text());validateImport(s);if(!await confirmAction('現在の下書きを読み込んだデータで置き換えますか？'))return;draft=s;draftCursor=draftFirstSide=undefined;draft.effect=null;changed();render();message('プレビューへ読み込みました。本番は変更していません。');}catch{message('対応する保存JSONではありません。',true);}}
+ if(e.target.id==='import'){const f=e.target.files[0];if(!f)return;try{if(f.size>7000000)throw Error();const s=JSON.parse(await f.text());validateImport(s);if(!await confirmAction('現在の下書きを読み込んだデータで置き換えますか？'))return;draft=s;resetDraftControls();draftFreeEdit=!isLiveDraft();draft.effect=null;changed();render();message('プレビューへ読み込みました。本番は変更していません。');}catch{message('対応する保存JSONではありません。',true);}}
 });
 function validateImport(s){
  if(s?.sponsors!==undefined&&(!Array.isArray(s.sponsors)||s.sponsors.length>sponsorCountLimit||
@@ -246,7 +251,7 @@ $('#editor').addEventListener('click',async e=>{const b=e.target.closest('button
  if(action==='stop')draft.effect=null;
  if(action==='record')draft.events.push({id:crypto.randomUUID(),team:objectiveTeam,kind:objectiveKind});
  if(action==='delete-event')draft.events=draft.events.filter(item=>item.id!==b.dataset.id);
- if(action==='reset'){if(!await confirmAction('下書きの試合情報をリセットしますか？本番は反映するまで変わりません。'))return;draftCursor=draftFirstSide=undefined;draft.draftFlow={enabled:false,step:0};draft.matchId=crypto.randomUUID();draft.events=[];draft.winner=null;draft.gameTime='';draft.effect=null;draft.scene='game';for(const t of Object.values(draft.teams)){t.kills=null;t.gold=null;t.bans=['','','','',''];for(const p of t.players){p.champion='';p.kills=p.deaths=p.assists=p.damage=null;}}}
+ if(action==='reset'){if(!await confirmAction('下書きの試合情報をリセットしますか？本番は反映するまで変わりません。'))return;resetDraftControls();draft.draftFlow={enabled:false,step:0};draft.matchId=crypto.randomUUID();draft.events=[];draft.winner=null;draft.gameTime='';draft.effect=null;draft.scene='game';for(const t of Object.values(draft.teams)){t.kills=null;t.gold=null;t.bans=['','','','',''];for(const p of t.players){p.champion='';p.kills=p.deaths=p.assists=p.damage=null;}}}
  changed();render();
 });
 $('.control-editor').addEventListener('click',event=>{
@@ -282,7 +287,7 @@ function acceptOutput(data){
 }
 function resetDraft(data){
  acceptOutput(data);
- draftCursor=draftFirstSide=undefined;
+ resetDraftControls();
  draft=structuredClone(live);
  draft.effect=null;
  dirty=false;
@@ -331,18 +336,27 @@ $('#publish').addEventListener('click',async()=>{
  if(![...document.querySelectorAll('#editor input')].every(i=>i.reportValidity()))return;
  busy=true;
  $('#publish').disabled=true;
- const snapshot=JSON.stringify(draft);
+ const localDraft=draft;
+ const snapshot=JSON.stringify(localDraft);
  const sent=structuredClone(draft);
+ const settingsOnly=restrictSettingsPublish(sent);
+ const sideDeferred=sent.sides.blue!==localDraft.sides.blue;
  if(sent.effect&&sent.effect.id!==live.effect?.id)sent.effect.until=Date.now()+6000;
  try{
   await publishState(sent);
-  if(JSON.stringify(draft)===snapshot){
+  if(draft===localDraft&&JSON.stringify(draft)===snapshot){
    draft=structuredClone(live);
-   dirty=false;
+   if(settingsOnly){
+    copyDraftChoices(draft,localDraft);
+    draft.sides={...localDraft.sides};
+   }
+   dirty=settingsOnly&&hasUnpublishedDraft();
    showScenePicker();
    preview();
+   if(tab==='draft')render();
   }
-  message('本番へ反映し、このPCに保存しました。');
+  message(sideDeferred?'設定を反映しました。サイド変更は進行中のため下書きに残しました。':
+   settingsOnly&&dirty?'設定を反映しました。BAN / PICKの候補は下書きに残っています。':'本番へ反映し、このPCに保存しました。');
  }catch(error){message(error.message||'反映できませんでした。',true);}
  finally{
   showBroadcastStatus();
@@ -351,7 +365,9 @@ $('#publish').addEventListener('click',async()=>{
  }
 });
 if(demoMode){document.body.classList.add('test-mode');document.title='LoL Overlay · 試験操作';$('#publish').textContent='試験表示へ反映';$('#mode-banner').hidden=false;$('#reset-demo').hidden=false;$('#output-link').href='/overlay?demo=1';$('#output-link').textContent='試験表示 ↗';}
-$('#reset-demo').addEventListener('click',async()=>{if(!await confirmAction('試験用の下書きを初期サンプルに戻しますか？'))return;try{const r=await fetch('/demo/sample');if(!r.ok)throw Error();draft=await r.json();draftCursor=draftFirstSide=undefined;changed();render();message('試験サンプルを読み込みました。試験表示へ反映すると保存されます。');}catch{message('サンプルを読み込めません。',true);}});
+$('#reset-demo').addEventListener('click',async()=>{if(!await confirmAction('試験用の下書きを初期サンプルに戻しますか？'))return;try{const r=await fetch('/demo/sample');if(!r.ok)throw Error();draft=await r.json();resetDraftControls();draftFreeEdit=!isLiveDraft();changed();render();message('試験サンプルを読み込みました。試験表示へ反映すると保存されます。');}catch{message('サンプルを読み込めません。',true);}});
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
-setTab(tab);
-load().then(watchOutput);
+addEventListener('DOMContentLoaded',()=>{
+ setTab(tab);
+ load().then(watchOutput);
+});
