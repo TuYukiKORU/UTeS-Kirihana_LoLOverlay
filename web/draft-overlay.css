@@ -389,19 +389,10 @@
   height: 150px;
   background: url("/draft-figma/ban-panel.png") center / 100% 100% no-repeat;
 }
-.draft-ban-phase::before {
-  content: "";
+.draft-ban-phase img {
   position: absolute;
-  left: 53px;
-  top: 6px;
-  width: 134px;
-  height: 134px;
-  background: url("/draft-figma/ban-badge.svg") center / 100% 100% no-repeat;
-}
-.draft-ban-mark {
-  position: absolute;
-  left: 92.231px;
-  top: 46.303px;
-  font: 400 36px / 53px Oswald, sans-serif;
-  letter-spacing: 0;
+  inset: 15px;
+  width: calc(100% - 30px);
+  height: calc(100% - 30px);
+  object-fit: contain;
 }

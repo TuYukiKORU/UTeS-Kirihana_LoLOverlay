@@ -6,6 +6,8 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const objects={dragon:'ドラゴン',baron:'バロン',herald:'ヘラルド',grubs:'ヴォイドグラブ'};
 const sponsorDataLimit=1_333_400;
 const sponsorCountLimit=20;
+const tournamentLogoFileLimit=1_000_000;
+const tournamentLogoDataLimit=4*Math.ceil(tournamentLogoFileLimit/3)+'data:image/jpeg;base64,'.length;
 const imageTypes=['image/png','image/jpeg','image/webp'];
 const sceneLabels={draft:'BAN / PICK',game:'試合中',result:'試合結果',cover:'中断'};
 const sceneTabs={draft:'draft',game:'match',result:'result',cover:'cover'};
@@ -73,12 +75,25 @@ function teamLogoFields(team,id){
 }
 function select(label,path,value,options){return `<label>${label}<select data-path="${path}">${Object.entries(options).map(([k,v])=>`<option value="${k}" ${String(value??'')===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;}
 function teamOptions(){return {a:draft.teams.a.name,b:draft.teams.b.name};}
+function renderTournamentLogoControls(){
+ const logo=draft.tournamentLogo;
+ return `<article class="panel tournament-logo-controls">
+  <h2>大会ロゴ</h2>
+  <div class="logo-upload">
+   ${logo?`<img src="${esc(logo)}" alt="大会ロゴ">`:''}
+   <label>画像ファイル<input id="tournament-logo-file" type="file" accept="${imageTypes.join(',')}"></label>
+   ${logo?'<button data-action="remove-tournament-logo">解除</button>':''}
+  </div>
+  <p class="hint">推奨 210 × 120 px。縦横比を保って中央に表示します。PNG / JPEG / WebP・1 MB以下。透過画像に対応しています。</p>
+ </article>`;
+}
 function renderSponsorControls(){
  const images=draft.sponsors??[];
  return `<article class="panel sponsor-controls">
   <h2>スポンサーバナー</h2>
   <label>画像ファイルを追加<input id="sponsor-files" type="file" accept="${imageTypes.join(',')}" multiple></label>
-  <p class="hint">PNG / JPEG / WebP・20枚まで、合計1 MBまで。登録順に10秒ごとに切り替わります。</p>
+  <p class="hint">推奨 302 × 114 px。縦横比を保って枠いっぱいに表示するため、比率が異なる画像は端が切れます。</p>
+  <p class="hint">PNG / JPEG / WebP・20枚まで、合計1 MBまで。登録順に10秒ごとに切り替わり、切り替えは0.5秒です。</p>
   <ol class="events">${images.map((image,index)=>`<li>
    <img src="${esc(image)}" alt="スポンサー画像 ${index+1}">
    <button data-action="remove-sponsor" data-index="${index}">削除</button>
@@ -96,6 +111,25 @@ async function readImage(file){
  image.src=data;
  await image.decode();
  return data;
+}
+let tournamentLogoRequest=0;
+async function setTournamentLogo(file){
+ if(!file)return;
+ const request=++tournamentLogoRequest;
+ if(!imageTypes.includes(file.type)||file.size>tournamentLogoFileLimit){
+  message('PNG / JPEG / WebP、1 MB以下の大会ロゴを選んでください。',true);
+  return;
+ }
+ const target=draft;
+ try{
+  const image=await readImage(file);
+  if(draft!==target||request!==tournamentLogoRequest)return;
+  draft.tournamentLogo=image;
+  changed();
+  render();
+ }catch{
+  if(draft===target&&request===tournamentLogoRequest)message('大会ロゴを読み込めませんでした。',true);
+ }
 }
 async function addSponsors(files){
  if(!files.length)return;
@@ -126,7 +160,7 @@ function render(){if(!draft)return;
  if(tab==='teams') html=`<div class="toolbar"><p>チームIDに選手・記録を保持します。サイド交換で記録は移動しません。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${field('チーム名',`teams.${id}.name`,t.name)}${teamLogoFields(t,id)}<div class="players">${t.players.map((p,i)=>field(`選手 ${i+1}`,`teams.${id}.players.${i}.name`,p.name)).join('')}</div>`);
  if(tab==='match') html=teamPanels((t,id)=>`${field('キル数',`teams.${id}.kills`,t.kills,'number')}${field('チーム合計ゴールド',`teams.${id}.gold`,t.gold,'number')}`)+`<article class="panel"><h2>オブジェクト獲得</h2><div class="two-col"><label>獲得チーム<select id="objective-team">${Object.entries(teamOptions()).map(([id,n])=>`<option value="${id}" ${id===objectiveTeam?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>種類<select id="objective-kind">${Object.entries(objects).map(([id,n])=>`<option value="${id}" ${id===objectiveKind?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="button-row"><button data-action="effect">演出をプレビュー</button><button data-action="record">取得を記録（下書き）</button><button data-action="stop">演出を終了</button></div><p class="hint">演出は6秒間。再生だけでは取得数を加算しません。本番反映時に演出が始まります。</p><ul class="events">${draft.events.map(e=>`<li><span>${esc(draft.teams[e.team].name)} · ${objects[e.kind]}</span><button data-action="delete-event" data-id="${esc(e.id)}">取消</button></li>`).join('')||'<li>取得記録なし</li>'}</ul></article>`;
  if(tab==='cover') html=`<article class="panel"><h2>中断画面</h2>${field('見出し','cover.title',draft.cover.title)}${field('補足','cover.subtitle',draft.cover.subtitle)}<p class="hint">プレビューで「中断」を選ぶと、画面全体を覆うふた絵を確認できます。</p></article>`;
- if(tab==='draft')html=renderDraftControls();
+ if(tab==='draft')html=renderDraftControls()+renderTournamentLogoControls();
  if(tab==='result')html=`<article class="panel"><h2>試合結果</h2><div class="two-col">${select('勝利チーム','winner',draft.winner,{'':'未確定',...teamOptions()})}${field('試合時間（分:秒）','gameTime',draft.gameTime)}${field('大会名','tournamentName',draft.tournamentName??'Komaba CUP')}${field('ダメージの集計対象','damageLabel',draft.damageLabel)}</div><p class="hint">試合時間は 40:12 の形式で入力してください。未確認の値は空欄にしてください。</p></article>`+teamPanels((t,id)=>t.players.map((p,i)=>`<div class="stats-row"><h3>${esc(p.name)} <small>${esc(Champions.find(p.champion)?.name||p.champion)}</small></h3><div class="stat-inputs">${[['K','kills'],['D','deaths'],['A','assists'],['総ダメージ','damage']].map(([label,key])=>field(label,`teams.${id}.players.${i}.${key}`,p[key],'number')).join('')}</div></div>`).join(''));
  if(tab==='storage')html=`<div class="two-col"><article class="panel"><h2>保存・復元</h2><p>本番反映時に、このPCの <code>data/live.json</code> へ自動保存します。操作画面の下書きはJSONで別途保存できます。</p><div class="button-row"><button data-action="export">下書きをJSON保存</button><button data-action="reload">本番から読み直す</button></div><label>JSONをプレビューへ読み込む<input id="import" type="file" accept=".json,application/json"></label><p class="hint">読込だけでは本番表示は変わりません。確認後に本番へ反映してください。</p></article><article class="panel"><h2>次の試合</h2><p>名前・ロゴ・サイドを残し、キル・ゴールド・取得記録・BAN / PICK・個人スタッツ・勝敗を空にします。ふた絵は表示している場合そのまま維持します。</p><button data-action="reset" class="danger">下書きの試合データをリセット</button><h3>OBSブラウザソース</h3><code>${esc(location.origin)}/overlay</code><p>幅1920 / 高さ1080。操作画面ではなく、このURLを指定してください。</p></article></div>`;
  if(tab==='match')html+=renderSponsorControls();
@@ -166,6 +200,12 @@ $('#editor').addEventListener('change',async e=>{
   e.target.value='';
   return;
  }
+ if(e.target.id==='tournament-logo-file'){
+  const file=e.target.files[0];
+  e.target.value='';
+  await setTournamentLogo(file);
+  return;
+ }
  const id=e.target.dataset.logo;
  if(id){const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>2000000){message('PNG / JPEG / WebP、2MB以下の画像を選んでください。',true);return;}try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f);});const img=new Image();img.src=data;await img.decode();const team=draft.teams[id];if(team.logo!==data)delete team.logoScale;team.logo=data;changed();render();}catch{message('画像を読み込めませんでした。',true);}}
  if(e.target.id==='import'){const f=e.target.files[0];if(!f)return;try{if(f.size>7000000)throw Error();const s=JSON.parse(await f.text());validateImport(s);if(!await confirmAction('現在の下書きを読み込んだデータで置き換えますか？'))return;draft=s;draftCursor=draftFirstSide=undefined;draft.effect=null;changed();render();message('プレビューへ読み込みました。本番は変更していません。');}catch{message('対応する保存JSONではありません。',true);}}
@@ -181,6 +221,9 @@ function validateImport(s){
  const str=v=>typeof v==='string'&&v.length<=100;const num=v=>v===null||(Number.isInteger(v)&&v>=0&&v<=100000000);
  for(const id of ['a','b']){const t=s.teams?.[id];if(!t||!str(t.name)||(t.logoScale!==undefined&&!TeamDisplay.validLogoScale(t.logoScale))||(t.tag!==undefined&&!str(t.tag))||typeof t.logo!=='string'||t.logo.length>3000000||(t.logo&&!/^data:image\/(png|jpeg|webp);base64,/.test(t.logo))||!num(t.kills)||!num(t.gold)||!Array.isArray(t.players)||t.players.length!==5||!Array.isArray(t.bans)||t.bans.length!==5||!t.bans.every(str))throw Error();for(const p of t.players)if(!str(p.name)||!str(p.champion)||!['kills','deaths','assists','damage'].every(k=>num(p[k])))throw Error();}
  if(s.tournamentName!==undefined&&!str(s.tournamentName))throw Error();
+ const tournamentLogo=s.tournamentLogo;
+ if(tournamentLogo!==undefined&&(typeof tournamentLogo!=='string'||tournamentLogo.length>tournamentLogoDataLimit||
+    (tournamentLogo&&!/^data:image\/(png|jpeg|webp);base64,/.test(tournamentLogo))))throw Error();
  if(s.gameTime!==undefined&&(typeof s.gameTime!=='string'||(s.gameTime!==''&&!/^[0-9]{1,3}:[0-5][0-9]$/.test(s.gameTime))))throw Error();
  const ids=new Set();for(const e of s.events){if(!e||!str(e.id)||ids.has(e.id)||!['a','b'].includes(e.team)||!Object.hasOwn(objects,e.kind))throw Error();ids.add(e.id);}
 }
@@ -194,6 +237,10 @@ $('#editor').addEventListener('click',async e=>{const b=e.target.closest('button
   delete team.logoScale;
  }
  if(action==='reset-logo-scale')delete draft.teams[b.dataset.team].logoScale;
+ if(action==='remove-tournament-logo'){
+  tournamentLogoRequest++;
+  draft.tournamentLogo='';
+ }
  if(action==='remove-sponsor')draft.sponsors=draft.sponsors.filter((_,index)=>index!==Number(b.dataset.index));
  if(action==='effect')draft.effect={id:crypto.randomUUID(),team:objectiveTeam,kind:objectiveKind,until:Date.now()+6000};
  if(action==='stop')draft.effect=null;

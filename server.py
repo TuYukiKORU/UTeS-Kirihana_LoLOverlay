@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parent
 OBJECTS = ('dragon', 'baron', 'herald', 'grubs')
 IMAGE_DATA_PREFIXES = ('data:image/png;base64,', 'data:image/jpeg;base64,', 'data:image/webp;base64,')
 SPONSOR_DATA_LIMIT = 1_333_400
+TOURNAMENT_LOGO_DATA_LIMIT = 1_333_359
 DEMO_ART_FILES = {'draft.png', 'game.png', 'result.png', 'cover.png'}
 DEMO_ART_DIR = ROOT / 'assets' / 'overlay-art'
 DRAFT_FIGMA_ASSETS = {
@@ -50,7 +51,8 @@ def initial_state():
     return dict(schema=1, matchId=str(uuid.uuid4()), scene='game', teams=teams,
                 sides={'blue': 'a', 'red': 'b'}, winner=None, events=[], gameTime='', tournamentName='Komaba CUP',
                 cover={'visible': False, 'title': 'まもなく再開します', 'subtitle': 'PLEASE STAND BY'},
-                effect=None, sponsors=[], damageLabel='総ダメージ（集計対象未設定）', layout=copy.deepcopy(DEFAULT_LAYOUT))
+                effect=None, sponsors=[], tournamentLogo='', damageLabel='総ダメージ（集計対象未設定）',
+                layout=copy.deepcopy(DEFAULT_LAYOUT))
 
 
 def validate(state):
@@ -67,6 +69,10 @@ def validate(state):
         if value is not None and (type(value) is not int or value < 0 or value > 100000000):
             raise ValueError('数値は0以上の整数で入力してください')
     string(state.get('tournamentName', 'Komaba CUP'))
+    tournament_logo = state.get('tournamentLogo', '')
+    string(tournament_logo, TOURNAMENT_LOGO_DATA_LIMIT)
+    if tournament_logo and not tournament_logo.startswith(IMAGE_DATA_PREFIXES):
+        raise ValueError('大会ロゴはPNG・JPEG・WebPのみ対応しています')
     game_time = state.get('gameTime', '')
     string(game_time)
     if game_time and not re.fullmatch(r'[0-9]{1,3}:[0-5][0-9]', game_time):

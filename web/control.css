@@ -62,6 +62,11 @@
 .sponsor-controls .events img {
   width: 120px;
   height: 45px;
-  object-fit: contain;
+  object-fit: cover;
   background: #020604;
+}
+.tournament-logo-controls img {
+  width: 105px;
+  height: 60px;
+  object-fit: contain;
 }

@@ -1,6 +1,7 @@
 const stage = document.querySelector('#stage');
 const sceneContent = document.querySelector('#scene-content');
 const sponsorBanner = document.querySelector('#sponsor-banner');
+const sponsorSlides = document.querySelector('#sponsor-slides');
 const effectSlot = document.querySelector('#effect-slot');
 const query = new URLSearchParams(location.search);
 const previewMode = query.has('preview');
@@ -95,7 +96,7 @@ function renderChampionDraft(state,previous){
    ${complete?sides.map(pickNames).join(''):''}
    ${team?`<div class="draft-announcement"${revealCenter?' data-info-reveal':''}><span>${esc(teamTag(team))} ${focus.kind.toUpperCase()}</span><strong>${esc(last?(Champions.find(champion)?.name||champion):'選択中')}</strong></div>`:''}
   </div>
-  <footer class="draft-footer">${bans('blue')}<div class="draft-ban-phase"><span class="draft-ban-mark">BAN</span></div>${bans('red')}</footer>
+  <footer class="draft-footer">${bans('blue')}<div class="draft-ban-phase">${state.tournamentLogo?`<img src="${esc(state.tournamentLogo)}" alt="大会ロゴ">`:''}</div>${bans('red')}</footer>
  </div>`;
 }
 function fit() { stage.style.transform = `scale(${Math.min(innerWidth/1920,innerHeight/1080)})`; }
@@ -142,8 +143,8 @@ function renderGame(blue,red){
  </div>`;
 }
 function updateSponsors(state){
- sponsorBanner.hidden=state.scene!=='game';
- const images=state.sponsors??[];
+ sponsorBanner.hidden=state.scene!=='game'||state.cover.visible;
+ const images=sponsorBanner.hidden?[]:state.sponsors??[];
  if(images.length===sponsorImages.length&&images.every((src,i)=>src===sponsorImages[i]))return;
  clearInterval(sponsorTimer);
  sponsorIndex=0;
@@ -155,7 +156,7 @@ function updateSponsors(state){
   if(i===0)image.className='visible';
   return image;
  });
- sponsorBanner.replaceChildren(...slides);
+ sponsorSlides.replaceChildren(...slides);
  if(slides.length>1)sponsorTimer=setInterval(()=>{
   slides[sponsorIndex].classList.remove('visible');
   sponsorIndex=(sponsorIndex+1)%slides.length;
