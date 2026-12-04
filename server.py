@@ -141,8 +141,12 @@ def validate(state):
     for tag, roster in rosters.items():
         if not valid_team_preset(tag) or not isinstance(roster, list) or len(roster) != TEAM_ROSTER_SIZE:
             raise ValueError('選手プロフィールが不正です')
-        for name in roster:
-            string(name)
+        for entry in roster:
+            if isinstance(entry, dict):
+                string(entry.get('name'))
+                string(entry.get('riotId'))
+            else:
+                string(entry)
     if set(state['teams']) != {'a', 'b'}:
         raise ValueError('チーム設定が不正です')
     for team in state['teams'].values():
@@ -175,6 +179,8 @@ def validate(state):
         for ban in team['bans']:
             string(ban)
         for player in team['players']:
+            if 'manualName' in player and type(player['manualName']) is not bool:
+                raise ValueError('選手名の入力方法が不正です')
             string(player['name'])
             string(player['champion'])
             for key in ('kills', 'deaths', 'assists', 'damage'):

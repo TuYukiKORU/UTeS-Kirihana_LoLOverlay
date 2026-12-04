@@ -89,8 +89,9 @@ function teamPresetField(id){
   TeamDisplay.presets.map(team=>'<option value="'+esc(team.tag)+'">'+
    esc(team.tag+' — '+team.name)+'</option>').join('')+'</select></label>';
 }
-function rosterNames(preset){
- return draft.rosters?.[preset.tag]??preset.players;
+function rosterEntries(preset){
+ return (draft.rosters?.[preset.tag]??preset.players).map(entry=>
+  typeof entry==='string'?{name:entry,riotId:''}:{...entry});
 }
 function rosterPreset(team){
  return TeamDisplay.findPreset(team.playerProfile?.tag)||
@@ -99,24 +100,31 @@ function rosterPreset(team){
 function lineupFields(team,id){
  const preset=rosterPreset(team);
  const slots=team.playerProfile?.slots??Array(5).fill(null);
+ const entries=preset?rosterEntries(preset):[];
  return team.players.map((player,index)=>{
   const assigned=slots[index];
-  const controls=preset?`<label>選手 ${index+1}<select data-lineup-team="${id}" data-lineup-slot="${index}">
-   <option value="">未割り当て・直接入力</option>
-   ${rosterNames(preset).map((name,slot)=>`<option value="${slot}" ${slot===assigned?'selected':''}
-    ${(!name.trim()||slots.includes(slot))&&slot!==assigned?'disabled':''}>${esc(name||'（未登録）')}</option>`).join('')}
-   </select></label>`:'';
-  const manual=assigned===null?field(preset?'直接入力':`選手 ${index+1}`,`teams.${id}.players.${index}.name`,player.name):'';
+  const manualSelected=assigned===null&&player.manualName;
+  const currentName=assigned===null&&!manualSelected&&player.name!==`Player ${index+1}`?player.name:'';
+  const controls=`<label>選手 ${index+1}<select data-lineup-team="${id}" data-lineup-slot="${index}">
+   <option value="">${currentName?'現在の表示名 — '+esc(currentName):'未割り当て'}</option>
+   <option value="manual" ${manualSelected?'selected':''}>直接入力</option>
+   ${entries.map(({name,riotId},slot)=>`<option value="${slot}" ${slot===assigned?'selected':''}
+    ${(!name.trim()||slots.includes(slot))&&slot!==assigned?'disabled':''}>${esc(name||'（未登録）')}${riotId?' — '+esc(riotId):''}</option>`).join('')}
+   </select></label>`;
+  const manual=manualSelected?field('表示する選手名',`teams.${id}.players.${index}.name`,player.name):'';
   return `<div>${controls}${manual}</div>`;
  }).join('');
 }
 function rosterEditor(){
  const preset=TeamDisplay.findPreset(rosterTag);
- const names=rosterNames(preset);
+ const entries=rosterEntries(preset);
  return `<article class="panel"><h2>選手プロフィール</h2><label>編集する大学<select id="roster-team">
   ${TeamDisplay.presets.map(team=>`<option value="${team.tag}" ${team.tag===rosterTag?'selected':''}>${esc(team.name)}</option>`).join('')}
   </select></label><p class="hint">各大学に最大8人を登録できます。上の対戦チーム設定で、登録一覧から選手1〜5を選んでください。</p>
-  <div class="players">${names.map((name,index)=>`<label>登録枠 ${index+1}<input data-roster-index="${index}" maxlength="100" value="${esc(name)}"></label>`).join('')}</div></article>`;
+  <div class="players">${entries.map(({name,riotId},index)=>`<fieldset><legend>登録枠 ${index+1}</legend>
+   <label>選手名（配信表示）<input data-roster-index="${index}" data-roster-field="name" maxlength="100" value="${esc(name)}"></label>
+   <label>Riot ID<input data-roster-index="${index}" data-roster-field="riotId" maxlength="100" value="${esc(riotId)}" placeholder="GameName#TAG"></label>
+   </fieldset>`).join('')}</div></article>`;
 }
 function select(label,path,value,options){return `<label>${label}<select data-path="${path}">${Object.entries(options).map(([k,v])=>`<option value="${k}" ${String(value??'')===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;}
 function teamOptions(){return {a:draft.teams.a.name,b:draft.teams.b.name};}
@@ -269,12 +277,14 @@ $('#editor').addEventListener('input',e=>{
  if(input.dataset.rosterIndex!==undefined){
   const preset=TeamDisplay.findPreset(rosterTag);
   const index=Number(input.dataset.rosterIndex);
-  const names=(draft.rosters??={})[preset.tag]??=[...preset.players];
-  names[index]=input.value;
+  const key=input.dataset.rosterField;
+  const entries=rosterEntries(preset);
+  entries[index][key]=input.value;
+  (draft.rosters??={})[preset.tag]=entries;
   for(const [teamId,team] of Object.entries(draft.teams)){
    if(rosterPreset(team)!==preset)continue;
    team.playerProfile?.slots.forEach((slot,player)=>{
-    if(slot===index)team.players[player].name=input.value;
+    if(slot===index&&key==='name')team.players[player].name=input.value;
    });
    $('#lineup-'+teamId).innerHTML=lineupFields(team,teamId);
   }
@@ -302,15 +312,27 @@ $('#editor').addEventListener('change',async e=>{
  if(lineupTeam){
   const team=draft.teams[lineupTeam];
   const preset=rosterPreset(team);
-  const player=Number(e.target.dataset.lineupSlot);
-  const profile=team.playerProfile??={tag:preset.tag,slots:Array(5).fill(null)};
-  const slot=e.target.value===''?null:Number(e.target.value);
-  if(slot!==null&&profile.slots.some((value,index)=>index!==player&&value===slot))return;
-  profile.slots[player]=slot;
-  team.players[player].name=slot===null?'':rosterNames(preset)[slot];
+  const index=Number(e.target.dataset.lineupSlot);
+  const player=team.players[index];
+  const choice=e.target.value;
+  const slot=choice===''||choice==='manual'?null:Number(choice);
+  if(slot!==null){
+   if(!preset)return;
+   const profile=team.playerProfile??={tag:preset.tag,slots:Array(5).fill(null)};
+   if(profile.slots.includes(slot)&&profile.slots[index]!==slot)return;
+   profile.slots[index]=slot;
+   player.name=rosterEntries(preset)[slot].name;
+  }else{
+   if(team.playerProfile)team.playerProfile.slots[index]=null;
+   if(choice===''||player.name===`Player ${index+1}`)player.name='';
+  }
+  if(choice==='manual')player.manualName=true;
+  else delete player.manualName;
   changed();
   render();
-  $('#editor').querySelector(`[data-lineup-team="${lineupTeam}"][data-lineup-slot="${player}"]`)?.focus();
+  const focusTarget=choice==='manual'?`[data-path="teams.${lineupTeam}.players.${index}.name"]`:
+   `[data-lineup-team="${lineupTeam}"][data-lineup-slot="${index}"]`;
+  $('#editor').querySelector(focusTarget)?.focus();
   return;
  }
  const teamId=e.target.dataset.teamPreset;
@@ -330,7 +352,7 @@ $('#editor').addEventListener('change',async e=>{
   Object.assign(team,{name:preset.name,tag:preset.tag,logo:preset.logo});
   if(!sameTeam){
    team.playerProfile={tag:preset.tag,slots:Array(5).fill(null)};
-   team.players.forEach(player=>{player.name='';});
+   team.players.forEach(player=>{player.name='';delete player.manualName;});
   }
   rosterTag=preset.tag;
   changed();
@@ -375,10 +397,12 @@ function validateImport(s){
  const validName=value=>typeof value==='string'&&value.length<=100;
  if(s?.rosters!==undefined&&(!s.rosters||Array.isArray(s.rosters)||typeof s.rosters!=='object'||
     Object.entries(s.rosters).some(([tag,names])=>!TeamDisplay.validTag(tag)||!Array.isArray(names)||
-     names.length!==TeamDisplay.rosterSize||!names.every(validName))))throw Error();
+     names.length!==TeamDisplay.rosterSize||!names.every(entry=>validName(entry)||
+      (entry&&validName(entry.name)&&validName(entry.riotId))))))throw Error();
  for(const team of Object.values(s?.teams??{})){
   const profile=team?.playerProfile;
   if(profile!==undefined&&(!profile||!TeamDisplay.validTag(profile.tag)||!TeamDisplay.validSlots(profile.slots)))throw Error();
+  if(Array.isArray(team?.players)&&team.players.some(player=>player?.manualName!==undefined&&typeof player.manualName!=='boolean'))throw Error();
  }
  if(s?.bgm!==undefined&&(!s.bgm||Array.isArray(s.bgm)||typeof s.bgm!=='object'||
     Object.entries(s.bgm).some(([scene,track])=>!Object.hasOwn(sceneLabels,scene)||!track||
