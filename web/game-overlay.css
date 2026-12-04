@@ -23,7 +23,7 @@
   gap: 14px;
   max-width: 214px;
   filter: drop-shadow(0 0 2.5px #0009);
-  font: 800 13px "Noto Serif JP", "Yu Mincho", serif;
+  font: 800 13px var(--font-body);
   letter-spacing: 2.6px;
 }
 
@@ -54,6 +54,57 @@
   color: transparent;
   background: linear-gradient(white, #ccc);
   background-clip: text;
+}
+
+.player-name-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.player-nameplates {
+  /* Figma 34:130, relative to the 1920 × 1080 In-Game Overlay frame. */
+  position: absolute;
+  top: 129.889389px;
+}
+
+.player-nameplates.left { left: -59.484863px; }
+.player-nameplates.right { left: 1776.540527px; }
+
+.player-nameplate {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200px;
+  height: 20.133326px;
+  transform: translateY(calc(var(--player-slot) * 103.133326px));
+}
+
+.player-nameplate > img {
+  position: absolute;
+  inset: 0;
+}
+
+.player-nameplates.left img { transform: scaleX(-1); }
+
+.player-nameplate > span {
+  position: absolute;
+  top: 2.501007px;
+  max-width: 128px;
+  overflow: hidden;
+  color: #e5f0ff;
+  font: 700 10px/14px "Noto Serif JP", "Yu Mincho", serif;
+  letter-spacing: .5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-nameplates.left span { left: 61.654785px; }
+.player-nameplates.left .player-nameplate:last-child span { top: 1.285065px; }
+
+.player-nameplates.right span {
+  right: 61.654785px;
+  text-align: right;
 }
 
 #sponsor-banner {
@@ -110,7 +161,7 @@
   gap: 3px;
   overflow: hidden;
   color: #d9dfd9;
-  font: 700 17px "Noto Serif JP", "Yu Mincho", serif;
+  font: 700 17px var(--font-body);
 }
 
 .objective-team {
@@ -131,10 +182,11 @@
 .objective-title {
   margin: 0;
   color: #f0d9a0;
+  font-family: var(--font-display);
   font-size: 32px;
 }
 
 .objective-description {
   margin: 0;
-  font: 500 19px "Noto Sans JP", "Yu Gothic", sans-serif;
+  font: 500 19px var(--font-body);
 }

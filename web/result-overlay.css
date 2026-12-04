@@ -7,7 +7,7 @@
   background-image: url("data:image/svg+xml;utf8,<svg viewBox='0 0 1920 1080' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><g transform='matrix(5.8783e-15 54 -96 3.3065e-15 960 540)' opacity='1'><rect height='190' width='190' fill='url(%23grad)' id='quad' shape-rendering='crispEdges'/><use href='%23quad' transform='scale(1 -1)'/><use href='%23quad' transform='scale(-1 1)'/><use href='%23quad' transform='scale(-1 -1)'/></g><defs><linearGradient id='grad' gradientUnits='userSpaceOnUse' x2='5' y2='5'><stop stop-color='rgba(250,245,231,1)' offset='0'/><stop stop-color='rgba(214,207,188,0.61)' offset='0.5'/><stop stop-color='rgba(178,170,144,0.22)' offset='1'/></linearGradient></defs></svg>");
   background-size: 100% 100%;
   color: #000;
-  font: 800 32px/normal "Noto Serif JP", serif;
+  font: 800 32px/normal var(--font-body);
 }
 .result-header, .result-highlight {
   position: absolute;
@@ -45,6 +45,9 @@
 .result-team.blue { left: 72px; }
 .result-team.red { right: 86px; flex-direction: row-reverse; }
 .result-tag { font-size: 72.239px; }
+.result-tag, .result-win, .result-clock, .result-summary, .result-heading {
+  font-family: var(--font-display);
+}
 .result-name {
   overflow: hidden;
   text-overflow: ellipsis;
