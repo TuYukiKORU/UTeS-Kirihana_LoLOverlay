@@ -9,8 +9,8 @@ const sponsorCountLimit=20;
 const tournamentLogoFileLimit=1_000_000;
 const tournamentLogoDataLimit=4*Math.ceil(tournamentLogoFileLimit/3)+'data:image/jpeg;base64,'.length;
 const imageTypes=['image/png','image/jpeg','image/webp'];
-const sceneLabels={draft:'BAN / PICK',game:'試合中',result:'試合結果',cover:'中断',slide:'スライド',waiting:'待機画面'};
-const sceneTabs={draft:'draft',game:'match',result:'result',cover:'cover',slide:'slide',waiting:'waiting'};
+const sceneLabels={vs:'VS',draft:'BAN / PICK',game:'試合中',result:'試合結果',cover:'中断',slide:'スライド',waiting:'待機画面'};
+const sceneTabs={vs:'teams',draft:'draft',game:'match',result:'result',cover:'cover',slide:'slide',waiting:'waiting'};
 const bgmFilePattern=/^[a-f0-9]{64}\.(?:mp3|wav|ogg|m4a)$/;
 const bgmPreview=createBgmPlayer();
 let bgmScene='waiting';
@@ -414,7 +414,7 @@ function validateImport(s){
  if(s?.draftFlow&&(!Number.isInteger(s.draftFlow.step)||s.draftFlow.step<0||s.draftFlow.step>20||typeof s.draftFlow.enabled!=='boolean'||!['blue','red'].includes(s.draftFlow.firstSide??'blue')||(s.draftFlow.last!=null&&(!Number.isInteger(s.draftFlow.last)||s.draftFlow.last<0||s.draftFlow.last>=s.draftFlow.step))))throw Error();
  if(s?.draftFlow?.completedAt!==undefined&&
   (s.draftFlow.step!==20||!Number.isInteger(s.draftFlow.completedAt)||s.draftFlow.completedAt<0||s.draftFlow.completedAt>1e15))throw Error();
- if(!s||s.schema!==1||!['game','draft','result','slide','waiting'].includes(s.scene)||typeof s.matchId!=='string'||typeof s.damageLabel!=='string'||!s.sides||Object.keys(s.sides).sort().join()!=='blue,red'||Object.values(s.sides).sort().join()!=='a,b'||![null,'a','b'].includes(s.winner)||!s.cover||typeof s.cover.visible!=='boolean'||typeof s.cover.title!=='string'||typeof s.cover.subtitle!=='string'||!Array.isArray(s.events)||s.events.length>1000)throw Error();
+ if(!s||s.schema!==1||typeof s.scene!=='string'||!Object.hasOwn(sceneLabels,s.scene)||s.scene==='cover'||typeof s.matchId!=='string'||typeof s.damageLabel!=='string'||!s.sides||Object.keys(s.sides).sort().join()!=='blue,red'||Object.values(s.sides).sort().join()!=='a,b'||![null,'a','b'].includes(s.winner)||!s.cover||typeof s.cover.visible!=='boolean'||typeof s.cover.title!=='string'||typeof s.cover.subtitle!=='string'||!Array.isArray(s.events)||s.events.length>1000)throw Error();
  const str=v=>typeof v==='string'&&v.length<=100;const num=v=>v===null||(Number.isInteger(v)&&v>=0&&v<=100000000);
  for(const id of ['a','b']){const t=s.teams?.[id];if(!t||!str(t.name)||(t.logoScale!==undefined&&!TeamDisplay.validLogoScale(t.logoScale))||(t.tag!==undefined&&!str(t.tag))||typeof t.logo!=='string'||t.logo.length>3000000||(t.logo&&!/^data:image\/(png|jpeg|webp);base64,/.test(t.logo)&&!TeamDisplay.presets.some(team=>team.logo===t.logo))||!num(t.kills)||!num(t.gold)||!Array.isArray(t.players)||t.players.length!==5||!Array.isArray(t.bans)||t.bans.length!==5||!t.bans.every(str))throw Error();for(const p of t.players)if(!str(p.name)||!str(p.champion)||!['kills','deaths','assists','damage'].every(k=>num(p[k])))throw Error();}
  if(s.tournamentName!==undefined&&!str(s.tournamentName))throw Error();

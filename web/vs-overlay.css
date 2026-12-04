@@ -1,0 +1,144 @@
+.vs-scene {
+  --vs-gold: #b79940;
+  --vs-panel-top: rgb(40 32 27 / 35%);
+  --vs-panel-middle: rgb(27 21 17 / 78%);
+  --vs-panel-bottom: rgb(1 1 1 / 95%);
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  overflow: hidden;
+  background: radial-gradient(ellipse at center, #faf5e7, #e3ddcb 72%, #d6cfbc);
+  color: white;
+  text-align: center;
+}
+
+.vs-team {
+  position: absolute;
+  top: 56px;
+  width: 974px;
+  height: 968px;
+}
+
+.vs-team.blue { left: -158px; --vs-slide: -100px; }
+.vs-team.red { right: -158px; --vs-slide: 100px; }
+
+.vs-diamond, .vs-badge::before {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border: 3px solid var(--vs-gold);
+  background: linear-gradient(135deg, var(--vs-panel-top), var(--vs-panel-middle) 44%, var(--vs-panel-bottom));
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.vs-diamond {
+  width: 675px;
+  height: 675px;
+}
+
+.vs-team-logo {
+  position: absolute;
+  inset: 191px 0 auto;
+  display: grid;
+  place-items: center;
+}
+
+.vs-team-logo .logo { width: 456px; height: 456px; }
+.vs-team-logo .placeholder { border: 0; background: none; color: #faf5e7; font-size: 120px; }
+
+.vs-identity {
+  position: absolute;
+  inset: 650px 185px auto;
+  display: grid;
+  justify-items: center;
+  gap: 7px;
+  text-shadow: 0 2px 16px #0009;
+}
+
+.vs-tag { font-size: 103px; line-height: 1.05; }
+.vs-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 232px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: 31px;
+  line-height: 1.2;
+}
+
+.vs-tournament {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  top: 52px;
+  left: 830px;
+  width: 260px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #28201b;
+  overflow-wrap: anywhere;
+  font-size: 33px;
+  font-weight: 700;
+}
+
+.vs-tournament img { width: 100%; height: 130px; object-fit: contain; }
+
+.vs-badge {
+  position: absolute;
+  inset: 286px auto auto 706px;
+  width: 508px;
+  height: 508px;
+}
+
+.vs-badge::before {
+  content: '';
+  width: 345px;
+  height: 345px;
+}
+
+.vs-badge img { position: absolute; }
+.vs-mark-stroke { left: 207px; top: 176px; }
+.vs-mark-fill { left: 209px; top: 178.82px; }
+
+body:not(.scene-motion-reduced) .vs-entering {
+  --vs-ease: cubic-bezier(.16, 1, .3, 1);
+  --vs-delay: calc(0ms - var(--vs-elapsed));
+}
+
+body:not(.scene-motion-reduced) .vs-entering .vs-badge::before { animation: vs-badge-in 640ms var(--vs-ease) var(--vs-delay) both; }
+body:not(.scene-motion-reduced) .vs-entering .vs-mark-stroke { animation: vs-stroke-in 540ms var(--vs-ease) var(--vs-delay) both; }
+body:not(.scene-motion-reduced) .vs-entering .vs-mark-fill { animation: vs-fill-in 500ms var(--vs-ease) calc(140ms + var(--vs-delay)) both; }
+body:not(.scene-motion-reduced) .vs-entering .vs-tournament { animation: vs-label-in 560ms var(--vs-ease) var(--vs-delay) both; }
+body:not(.scene-motion-reduced) .vs-entering .vs-diamond { animation: vs-diamond-in 650ms var(--vs-ease) calc(1000ms + var(--vs-delay)) both; }
+body:not(.scene-motion-reduced) .vs-entering .vs-team-logo { animation: vs-logo-in 650ms var(--vs-ease) calc(1000ms + var(--vs-delay)) both; }
+body:not(.scene-motion-reduced) .vs-entering .vs-tag { animation: vs-label-in 440ms var(--vs-ease) calc(1570ms + var(--vs-delay)) both; }
+body:not(.scene-motion-reduced) .vs-entering .vs-name { animation: vs-label-in 440ms var(--vs-ease) calc(1690ms + var(--vs-delay)) both; }
+
+@keyframes vs-badge-in {
+  from { opacity: 0; transform: translate(-50%, -50%) rotate(16deg) scale(.62); }
+  to { opacity: 1; transform: translate(-50%, -50%) rotate(45deg); }
+}
+
+@keyframes vs-stroke-in {
+  from { clip-path: inset(0 0 100% 0); }
+  to { clip-path: inset(0); }
+}
+
+@keyframes vs-fill-in {
+  from { opacity: 0; filter: brightness(2); transform: scale(.86); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes vs-diamond-in {
+  from { opacity: 0; transform: translate(calc(-50% + var(--vs-slide)), -50%) rotate(45deg); }
+}
+
+@keyframes vs-logo-in {
+  from { opacity: 0; transform: translateX(var(--vs-slide)); }
+}
+
+@keyframes vs-label-in {
+  from { opacity: 0; transform: translateY(22px); }
+}

@@ -227,7 +227,7 @@
 @keyframes result-win-in {
   from { opacity: 0; transform: translateY(-8px) scale(.96); }
 }
-@media (prefers-reduced-motion: reduce) {
+:where(.scene-motion-reduced) {
   .figma-result * { animation: none; }
   .counting-result .result-total-final { opacity: 1; }
   .counting-result .result-total-count, .result-damage-fill > span { display: none; }

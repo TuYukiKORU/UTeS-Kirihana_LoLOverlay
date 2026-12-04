@@ -107,7 +107,7 @@
   text-align: right;
 }
 
-#sponsor-banner {
+.sponsor-banner {
   position: absolute;
   left: 2.01px;
   top: 964.04px;
@@ -117,13 +117,13 @@
   overflow: hidden;
 }
 
-#sponsor-slides {
+.sponsor-slides {
   position: absolute;
   inset: 0;
   isolation: isolate;
 }
 
-#sponsor-slides img {
+.sponsor-slides img {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -134,7 +134,7 @@
   transition: opacity 500ms linear;
 }
 
-#sponsor-slides img.visible { opacity: 1; }
+.sponsor-slides img.visible { opacity: 1; }
 
 .objective-notice {
   position: absolute;

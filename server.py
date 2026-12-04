@@ -47,7 +47,7 @@ TEAM_PRESETS_DIR = ROOT / 'assets' / 'team-presets'
 TEAM_PRESET_LOGO = re.compile(r'/team-presets/([A-Za-z0-9]{1,5}\.png)')
 TEAM_PRESET_TAG = re.compile(r'[A-Za-z0-9]{1,5}')
 TEAM_ROSTER_SIZE = 8
-SCENES = ('game', 'draft', 'result', 'slide', 'waiting')
+SCENES = ('game', 'draft', 'result', 'slide', 'waiting', 'vs')
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -411,6 +411,9 @@ def handler_for(store, demo_store=None):
                      '/draft-overlay.css': ('draft-overlay.css', 'text/css; charset=utf-8'),
                      '/result-overlay.css': ('result-overlay.css', 'text/css; charset=utf-8'),
                      '/game-overlay.css': ('game-overlay.css', 'text/css; charset=utf-8'),
+                     '/vs-overlay.css': ('vs-overlay.css', 'text/css; charset=utf-8'),
+                     '/vs-mark.svg': ('vs-mark.svg', 'image/svg+xml'),
+                     '/vs-mark-stroke.svg': ('vs-mark-stroke.svg', 'image/svg+xml'),
                      '/draft-control.js': ('draft-control.js', 'text/javascript; charset=utf-8'),
                      '/demo': ('demo.html', 'text/html; charset=utf-8'),
                      '/demo.js': ('demo.js', 'text/javascript; charset=utf-8'),

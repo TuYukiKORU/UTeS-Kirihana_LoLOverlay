@@ -1,8 +1,6 @@
 const stage = document.querySelector('#stage');
-const sceneContent = document.querySelector('#scene-content');
-const sponsorBanner = document.querySelector('#sponsor-banner');
-const sponsorSlides = document.querySelector('#sponsor-slides');
-const effectSlot = document.querySelector('#effect-slot');
+const sceneTemplate = document.querySelector('#scene-template');
+let sceneLayer, sceneContent, sponsorBanner, sponsorSlides, effectSlot;
 const query = new URLSearchParams(location.search);
 const previewMode = query.has('preview');
 const artEnabled = previewMode && query.has('art');
@@ -15,11 +13,18 @@ const objectives = {
  grubs:{title:'ヴォイドグラブ獲得',description:'敵の建造物に追加ダメージ'}
 };
 const objectiveMotion={enter:420,exit:320,offset:'translateY(24px)'};
+const sceneTransition={duration:500,frameTimeout:1500};
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+const obsOutput=!previewMode&&parent===window&&Boolean(window.obsstudio);
+function reduceSceneMotion(){return !obsOutput&&reducedMotion.matches;}
+function updateSceneMotion(){document.body.classList.toggle('scene-motion-reduced',reduceSceneMotion());}
+reducedMotion.addEventListener('change',updateSceneMotion);
+updateSceneMotion();
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const val = value => value == null ? '—' : Number(value).toLocaleString('ja-JP');
-let current, effectKey, resultShownAt;
+let current, effectKey, resultShownAt, vsShownAt;
 let sponsorImages=[], sponsorIndex=0, sponsorTimer;
+mountScene();
 Champions.ready.then(()=>{if(current)render(current);}).catch(()=>{});
 function championImage(value){const c=Champions.find(value);return c?`<img class="champion-portrait" src="${c.image}" alt="${esc(c.name)}">`:'<span class="champion-portrait unknown-portrait">?</span>';}
 function teamTag(team){
@@ -106,6 +111,30 @@ function logo(team) {
  const scale=TeamDisplay.logoScale(team.logoScale)/100;
  return `<span class="logo team-logo"><img src="${esc(team.logo)}" alt="" style="--logo-scale:${scale}"></span>`;
 }
+function renderVersus(state,blue,red,elapsed){
+ const teamPanel=(team,side)=>{
+  const tag=teamTag(team);
+  return `<section class="vs-team ${side}">
+   <div class="vs-diamond" aria-hidden="true"></div>
+   <div class="vs-team-logo">${logo(team)}</div>
+   <div class="vs-identity">
+    <strong class="vs-tag">${esc(tag)}</strong>
+    <span class="vs-name">${esc(team.name)}</span>
+   </div>
+  </section>`;
+ };
+ const entering=elapsed<2200;
+ return `<div class="vs-scene${entering?' vs-entering':''}"${entering?` style="--vs-elapsed:${elapsed}ms"`:''} aria-label="対戦カード">
+  ${state.tournamentLogo||state.tournamentName?`<header class="vs-tournament">
+   ${state.tournamentLogo?`<img src="${esc(state.tournamentLogo)}" alt="${esc(state.tournamentName||'大会ロゴ')}">`:esc(state.tournamentName)}
+  </header>`:''}
+  <div class="vs-badge" role="img" aria-label="VS">
+   <img class="vs-mark-stroke" src="/vs-mark-stroke.svg" alt="">
+   <img class="vs-mark-fill" src="/vs-mark.svg" alt="">
+  </div>
+  ${teamPanel(blue,'blue')}${teamPanel(red,'red')}
+ </div>`;
+}
 function fitDraftTags(){
  for(const box of sceneContent.querySelectorAll('.draft-tag')){
   const label=box.firstElementChild;
@@ -115,7 +144,7 @@ function fitDraftTags(){
 async function playDraftReveal(slot){
  const image=slot.querySelector('img');
  const finish=()=>{delete slot.dataset.reveal;};
- if(!image||matchMedia('(prefers-reduced-motion: reduce)').matches){
+ if(!image||reduceSceneMotion()){
   finish();
   return;
  }
@@ -231,7 +260,7 @@ function renderResult(state) {
   <div class="result-event">${esc(state.tournamentName??'Komaba CUP')}</div></div>`;
 }
 function animateResultTotals(result) {
- if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ if(reduceSceneMotion())return;
  const start=resultShownAt+Number(result.dataset.countStart);
  if(performance.now()>=start+resultTiming.countDuration)return;
  const counters=[...result.querySelectorAll('.result-total-count')].map(element=>({
@@ -253,17 +282,62 @@ function animateResultTotals(result) {
  };
  frame(performance.now());
 }
+function mountScene(opacity='') {
+ sceneLayer=sceneTemplate.content.firstElementChild.cloneNode(true);
+ sceneLayer.style.opacity=opacity;
+ sceneContent=sceneLayer.querySelector('.scene-content');
+ sponsorBanner=sceneLayer.querySelector('.sponsor-banner');
+ sponsorSlides=sceneLayer.querySelector('.sponsor-slides');
+ effectSlot=sceneLayer.querySelector('.effect-slot');
+ clearInterval(sponsorTimer);
+ sponsorImages=[];
+ effectKey=null;
+ stage.append(sceneLayer);
+}
+function visibleScene(state){return state.cover.visible?'cover':state.scene;}
+function waitForSceneFrame(frame){
+ return new Promise(resolve=>{
+  const finish=()=>{
+   clearTimeout(timeout);
+   frame.removeEventListener('load',finish);
+   resolve();
+  };
+  const timeout=setTimeout(finish,sceneTransition.frameTimeout);
+  frame.addEventListener('load',finish);
+ });
+}
+async function renderPublished(state){
+ const outgoing=current&&visibleScene(current)!==visibleScene(state)?sceneLayer:null;
+ if(outgoing)mountScene('0');
+ render(state);
+ if(outgoing){
+  // Full-screen slides can start their entrance animation before the iframe load event.
+  // Fade in during navigation so that animation is visible as soon as it starts.
+  if(visibleScene(state)==='waiting'){
+   const frame=sceneContent.querySelector('iframe');
+   if(frame)await waitForSceneFrame(frame);
+  }
+  outgoing.inert=true;
+  outgoing.animate([{opacity:1},{opacity:0}],{duration:sceneTransition.duration,fill:'forwards'});
+  const fadeIn=sceneLayer.animate([{opacity:0},{opacity:1}],sceneTransition.duration);
+  sceneLayer.style.opacity='';
+  syncOutputBgm(state);
+  await fadeIn.finished;
+  outgoing.remove();
+ }else syncOutputBgm(state);
+}
 function render(s) {
- if(outputBgm){
-  outputBgm.select(s.bgm?.[s.cover.visible?'cover':s.scene]?.file);
-  playOutputBgm();
- }
  const previous=current;
  if(s.scene==='result'&&(previous?.scene!=='result'||previous.matchId!==s.matchId||(previous.cover.visible&&!s.cover.visible))) {
   resultShownAt=performance.now();
  }
  current=s; applyLayout(s.layout); const blue=s.teams[s.sides.blue],red=s.teams[s.sides.red];
  if(!s.cover.visible&&(s.scene==='slide'||s.scene==='waiting'))Intermission.render(sceneContent,s);
+ else if(visibleScene(s)==='vs'){
+  const now=performance.now();
+  if(!previous||visibleScene(previous)!=='vs')vsShownAt=now;
+  sceneContent.innerHTML=renderVersus(s,blue,red,now-vsShownAt);
+ }
  else if(s.scene==='game') sceneContent.innerHTML=renderGame(blue,red,s.cover.visible);
  else if(s.scene==='draft'){
   const sameDraft=previous?.scene==='draft'&&previous.matchId===s.matchId&&previous.sides.blue===s.sides.blue;
@@ -284,7 +358,7 @@ function render(s) {
 }
 function applySceneArt(){
  const scene=current?.cover.visible?'cover':current?.scene;
- const surface=stage.querySelector(artSurfaces[scene]||'.has-art');
+ const surface=sceneContent.querySelector(artSurfaces[scene]||'.has-art');
  if(!surface)return;
  surface.querySelector('.scene-art')?.remove();
  const image=artImages[scene];
@@ -355,6 +429,11 @@ function showObjective(effect,duration){
 }
 const outputBgm=!previewMode&&parent===window?createBgmPlayer():null;
 function playOutputBgm(){outputBgm?.play().catch(()=>{});}
+function syncOutputBgm(state){
+ if(!outputBgm)return;
+ outputBgm.select(state.bgm?.[visibleScene(state)]?.file);
+ playOutputBgm();
+}
 if(outputBgm)addEventListener('pointerdown',playOutputBgm);
 setInterval(tick,100);
 if(previewMode) addEventListener('message',event=>{
@@ -362,11 +441,28 @@ if(previewMode) addEventListener('message',event=>{
  if(event.data?.type==='preview')render(event.data.state);
  if(artEnabled&&event.data?.type==='reload-art')refreshArt();
 });
-else {let revision=-1;async function poll(){try{const r=await fetch(new URLSearchParams(location.search).get('demo')==='1'?'/demo/state':'/state');if(!r.ok)throw Error();const data=await r.json();if(data.revision!==revision){render(data.state);revision=data.revision;}}catch{/* Keep the last known display when the local host is unavailable. */}setTimeout(poll,300);}poll();}
+else {
+ const stateEndpoint=query.get('demo')==='1'?'/demo/state':'/state';
+ let revision=-1;
+ async function poll(){
+  try{
+   const response=await fetch(stateEndpoint);
+   if(!response.ok)throw Error();
+   const data=await response.json();
+   if(data.revision!==revision){
+    await renderPublished(data.state);
+    revision=data.revision;
+   }
+  }catch{/* Keep the last known display when the local host is unavailable. */}
+  setTimeout(poll,300);
+ }
+ poll();
+}
 
 function applyLayout(layout) {
  const l={preset:'worlds',scoreX:390,scoreY:0,scoreWidth:1140,effectX:710,effectY:124,draftRailWidth:386,draftTopHeight:200,draftBottomHeight:228,...layout};
- stage.className=l.preset==='worlds'?'layout-worlds':'layout-classic';
+ sceneLayer.classList.toggle('layout-worlds',l.preset==='worlds');
+ sceneLayer.classList.toggle('layout-classic',l.preset!=='worlds');
  for(const key of ['scoreX','scoreY','scoreWidth','effectX','effectY','draftRailWidth','draftTopHeight','draftBottomHeight'])
-  stage.style.setProperty('--'+key,Number(l[key])+'px');
+  sceneLayer.style.setProperty('--'+key,Number(l[key])+'px');
 }
