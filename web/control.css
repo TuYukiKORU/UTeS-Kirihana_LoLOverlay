@@ -79,3 +79,92 @@
   margin-top: 8px;
   border: 0;
 }
+
+.draft-status,
+.draft-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.draft-status {
+  padding: 12px 14px;
+  border: 1px solid #394b65;
+  border-radius: 8px;
+  background: #101925;
+}
+.draft-status span,
+.draft-selection span { display: block; margin-bottom: 4px; font-size: 12px; color: #a4b3c6; }
+.draft-status strong { font-size: 14px; }
+.draft-status div:first-child strong { color: #d9f4a9; }
+.draft-selection { margin: 14px 0; min-height: 44px; }
+.draft-selection .button-row { margin: 0; }
+.draft-desk label[for="draft-champion-search"] { margin-bottom: 0; }
+.draft-setup { border-bottom: 1px solid #2b3748; margin-bottom: 14px; }
+details.draft-setup { border: 0; margin: 16px 0 0; }
+details.draft-setup label { margin: 10px 0; }
+.draft-champion-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(94px, 1fr));
+  gap: 8px;
+  max-height: 252px;
+  overflow: auto;
+  margin-top: 10px;
+  padding: 4px;
+}
+.draft-champion-grid p { grid-column: 1 / -1; margin: 0; }
+.draft-champion-grid button {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 4px;
+  padding: 8px 4px;
+  min-width: 0;
+  font-size: 12px;
+}
+.draft-champion-grid img { width: 44px; height: 44px; object-fit: cover; border-radius: 5px; }
+.draft-champion-grid small,
+.draft-timeline small { color: #b4c3d4; font-size: 11px; }
+.draft-champion-grid button[data-move-from] { border-color: #8caa59; }
+.draft-champion-grid button[aria-pressed="true"] { border-color: #c7f16b; background: #263429; }
+.draft-desk button:disabled { cursor: default; }
+.draft-timeline h2 { margin-bottom: 12px; }
+.draft-phases { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.draft-phases h3 { margin: 0 0 8px; }
+.draft-phases ol { list-style: none; padding: 0; margin: 0; display: grid; gap: 5px; }
+.draft-phases button {
+  --team-color: #52c7ed;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  border-inline-start: 3px solid var(--team-color);
+  text-align: left;
+  font-size: 12px;
+}
+.draft-phases button[data-side="red"] { --team-color: #f37d91; }
+.draft-phases button[aria-current="step"] { background: #263429; }
+.draft-phases button[aria-pressed="true"] { box-shadow: inset 0 0 0 1px #c7f16b; }
+.draft-timeline-label { white-space: nowrap; }
+.draft-timeline-choice { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
+.draft-timeline-choice img { width: 22px; height: 22px; border-radius: 3px; }
+.draft-timeline small { margin-inline-start: auto; }
+.draft-rosters .draft-phases button { min-height: 56px; }
+.draft-rosters .draft-timeline-label {
+  flex: 1 1 100px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: #b4c3d4;
+  font-size: 11px;
+}
+.draft-rosters .draft-timeline-label strong { display: block; margin-top: 2px; color: #e8ecf4; font-size: 13px; }
+.draft-rosters .draft-timeline-choice { flex: 1 1 98px; }
+.draft-rosters .draft-timeline-choice img { width: 30px; height: 30px; }
+
+@media (max-width: 450px) {
+  .draft-phases { grid-template-columns: 1fr; }
+}

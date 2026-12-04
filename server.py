@@ -30,7 +30,10 @@ DRAFT_FIGMA_ASSETS = {
 }
 RESULT_FIGMA_ASSETS = {'ResultsHeaderBackground.png', 'WinnerBadgeLeft.png', 'GameTimeBadge.png',
                        'PlayerStatsLeft01.png', 'HeadingDividerLeft.svg'}
-GAME_FIGMA_ASSETS = {'hud-left.svg', 'hud-right.svg', 'objective-outer.svg', 'objective-inner.svg'}
+GAME_FIGMA_ASSETS = {
+    'hud-left.svg', 'hud-right.svg', 'objective-outer.svg', 'objective-inner.svg',
+    'nameplate.svg', 'nameplate-left-last.svg', 'nameplate-right-last.svg',
+}
 SLIDE_ORIGIN = 'https://accup-slides.kirihana.com'
 WAIT_ASSETS = {'divider.svg': 'image/svg+xml', 'chevrons.svg': 'image/svg+xml',
                'symbol.svg': 'image/svg+xml', 'wordmark.svg': 'image/svg+xml',
@@ -379,6 +382,9 @@ def handler_for(store, demo_store=None):
                      '/control.css': ('control.css', 'text/css; charset=utf-8'),
                      '/overlay-art.css': ('overlay-art.css', 'text/css; charset=utf-8'),
                      '/layouts.css': ('layouts.css', 'text/css; charset=utf-8'),
+                     '/fonts.css': ('fonts.css', 'text/css; charset=utf-8'),
+                     '/fonts/NotoSansJP.woff2': ('fonts/NotoSansJP.woff2', 'font/woff2'),
+                     '/fonts/Anton-Regular.woff2': ('fonts/Anton-Regular.woff2', 'font/woff2'),
                      '/style.css': ('style.css', 'text/css; charset=utf-8')}
             if route not in files:
                 return self.reply(404, {'error': 'Not found'})

@@ -129,17 +129,34 @@ async function playDraftReveal(slot){
   finish();
  }
 }
-document.fonts.ready.then(fitDraftTags);
+document.fonts.addEventListener('loadingdone',fitDraftTags);
 function gameIdentity(team){
  const image=team.logo?logo(team):'<i aria-hidden="true"></i>';
  return `${image}<span>${esc(team.name)}</span>`;
 }
-function renderGame(blue,red){
+function playerNameplates(team, side) {
+ const plates = team.players.map((player, index) => {
+  const name = player.name.trim();
+  // The initial team uses numbered placeholders before names are entered.
+  const showName = name && name !== `Player ${index + 1}`;
+  const backplate = index === 4 ? `nameplate-${side}-last.svg` : 'nameplate.svg';
+  return `<div class="player-nameplate" style="--player-slot:${index}">${showName ? `
+   <img src="/game-figma/${backplate}" alt="">
+   <span>${esc(name)}</span>
+  ` : ''}</div>`;
+ });
+ return `<div class="player-nameplates ${side}">${plates.join('')}</div>`;
+}
+function renderGame(blue,red,coverVisible){
  return `<div class="game-hud">
   <img class="hud-backplate left" src="/game-figma/hud-left.svg" alt="">
   <img class="hud-backplate right" src="/game-figma/hud-right.svg" alt="">
   <div class="hud-identity left">${gameIdentity(blue)}</div>
   <div class="hud-identity right">${gameIdentity(red)}</div>
+  ${coverVisible ? '' : `<div class="player-name-overlay">
+   ${playerNameplates(blue, 'left')}
+   ${playerNameplates(red, 'right')}
+  </div>`}
  </div>`;
 }
 function updateSponsors(state){
@@ -247,7 +264,7 @@ function render(s) {
  }
  current=s; applyLayout(s.layout); const blue=s.teams[s.sides.blue],red=s.teams[s.sides.red];
  if(!s.cover.visible&&(s.scene==='slide'||s.scene==='waiting'))Intermission.render(sceneContent,s);
- else if(s.scene==='game') sceneContent.innerHTML=renderGame(blue,red);
+ else if(s.scene==='game') sceneContent.innerHTML=renderGame(blue,red,s.cover.visible);
  else if(s.scene==='draft'){
   const sameDraft=previous?.scene==='draft'&&previous.matchId===s.matchId&&previous.sides.blue===s.sides.blue;
   sceneContent.innerHTML=renderChampionDraft(s,sameDraft?previous:null);
