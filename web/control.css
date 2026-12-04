@@ -70,3 +70,12 @@
   height: 60px;
   object-fit: contain;
 }
+#vdo-viewer iframe {
+  display: block;
+  position: static;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+  margin-top: 8px;
+  border: 0;
+}

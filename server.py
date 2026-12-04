@@ -256,7 +256,7 @@ class Store:
 
 def handler_for(store, demo_store=None):
     class Handler(BaseHTTPRequestHandler):
-        def reply(self, status, body, mime='application/json; charset=utf-8'):
+        def reply(self, status, body, mime='application/json; charset=utf-8', *, vdo_viewer=False):
             if not isinstance(body, bytes):
                 body = json.dumps(body, ensure_ascii=False).encode('utf-8')
             self.send_response(status)
@@ -264,7 +264,10 @@ def handler_for(store, demo_store=None):
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', f"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src 'self' {SLIDE_ORIGIN}; frame-ancestors 'self'")
+            frame_sources = f"'self' {SLIDE_ORIGIN}"
+            if vdo_viewer:
+                frame_sources += ' https://vdo.ninja'
+            self.send_header('Content-Security-Policy', f"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src {frame_sources}; frame-ancestors 'self'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -380,7 +383,7 @@ def handler_for(store, demo_store=None):
             if route not in files:
                 return self.reply(404, {'error': 'Not found'})
             name, mime = files[route]
-            self.reply(200, (ROOT / 'web' / name).read_bytes(), mime)
+            self.reply(200, (ROOT / 'web' / name).read_bytes(), mime, vdo_viewer=name == 'index.html')
 
         def send_bgm(self, name):
             if not BGM_FILE.fullmatch(name):
