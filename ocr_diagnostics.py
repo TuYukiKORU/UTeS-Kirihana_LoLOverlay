@@ -11,7 +11,8 @@ def self_test():
     draw = ImageDraw.Draw(image)
     font = ImageFont.truetype('C:/Windows/Fonts/arial.ttf', 48)
     specimens = [('kills','integer','22',22), ('gold','amount','54.4k',54400),
-                 ('players.0.kda','kda','3 / 2 / 12',[3,2,12])]
+                 ('players.0.kda','kda','3 / 2 / 12',[3,2,12]),
+                 ('winner','winner','VICTORY',True)]
     regions=[]
     for i,(field,kind,text,expected) in enumerate(specimens):
         y=100+i*160

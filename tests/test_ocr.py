@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 import unittest
 from PIL import Image
-from ocr import parse_text, read_image, validate_regions
+from ocr import parse_text, read_image, recognition_rows, validate_regions
 from layout import DEFAULT_LAYOUT, validate_layout
 from server import initial_state, validate
 
@@ -25,8 +25,45 @@ class OcrTests(unittest.TestCase):
 
     def test_winner_requires_explicit_unambiguous_word(self):
         self.assertTrue(parse_text('T1 WIN','winner'))
-        for text in ('T1', 'WIN LOSS', 'WIND', '23/10/0'):
+        self.assertTrue(parse_text('Victory','winner'))
+        for text in ('T1', 'WIN LOSS', 'VICTORY DEFEAT', 'DEFEAT', 'WIND', '23/10/0'):
             self.assertIsNone(parse_text(text,'winner'))
+
+    def test_result_profile_accepts_explicit_win_for_either_side(self):
+        profiles = json.loads(Path('config/ocr-profiles.json').read_text(encoding='utf-8'))
+        for profile in profiles:
+            validate_regions(profile['regions'])
+        result = next(profile for profile in profiles if profile['scene'] == 'result')
+        winners = [region for region in result['regions'] if region['kind'] == 'winner']
+        self.assertEqual({region['side'] for region in winners}, {'blue', 'red'})
+        for side, opponent in (('blue', 'red'), ('red', 'blue')):
+            with self.subTest(side=side):
+                rows = recognition_rows(winners, {
+                    f'{side}-winner-contrast': 'WIN',
+                    f'{side}-winner-color': 'VICTORY',
+                    f'{opponent}-winner-color': 'DEFEAT',
+                })
+                self.assertEqual([row['side'] for row in rows if row['value'] is True], [side])
+
+    def test_conflicting_winner_evidence_leaves_other_stats_available(self):
+        profiles = json.loads(Path('config/ocr-profiles.json').read_text(encoding='utf-8'))
+        result = next(profile for profile in profiles if profile['scene'] == 'result')
+        for red_text, color_text, status in (
+            ('VICTORY', '', 'winner-conflict'),
+            ('', 'DEFEAT', 'conflict'),
+            ('', 'WIN LOSS', 'conflict'),
+        ):
+            with self.subTest(red_text=red_text, color_text=color_text):
+                rows = {row['id']: row for row in recognition_rows(result['regions'], {
+                    'blue-winner-contrast': 'WIN',
+                    'blue-winner-color': color_text,
+                    'red-winner-color': red_text,
+                    'blue-kda-0-contrast': '3/2/12',
+                })}
+                self.assertIsNone(rows['blue-winner']['value'])
+                self.assertIsNone(rows['red-winner']['value'])
+                self.assertEqual(rows['blue-winner']['status'], status)
+                self.assertEqual(rows['blue-kda-0']['value'], [3, 2, 12])
 
     def test_no_digit_guessing_or_negative_counts(self):
         self.assertEqual(parse_text('VALUE 22,','integer'),22)

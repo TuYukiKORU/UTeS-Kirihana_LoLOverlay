@@ -191,7 +191,7 @@
   },
   {
     "id": "game-results-1080",
-    "label": "ゲーム終了後の個人スタッツ（要位置調整）",
+    "label": "ゲーム終了後の個人スタッツ・勝敗（要位置調整）",
     "scene": "result",
     "calibrated": false,
     "regions": [
@@ -454,6 +454,32 @@
           35
         ],
         "label": "red 選手5 ダメージ"
+      },
+      {
+        "id": "blue-winner",
+        "side": "blue",
+        "field": "winner",
+        "kind": "winner",
+        "rect": [
+          380,
+          180,
+          320,
+          110
+        ],
+        "label": "青サイド 勝利表記"
+      },
+      {
+        "id": "red-winner",
+        "side": "red",
+        "field": "winner",
+        "kind": "winner",
+        "rect": [
+          1220,
+          180,
+          320,
+          110
+        ],
+        "label": "赤サイド 勝利表記"
       }
     ]
   }

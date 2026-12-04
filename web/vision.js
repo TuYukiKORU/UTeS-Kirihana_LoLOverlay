@@ -29,6 +29,7 @@ vision.innerHTML=`
   <div class="roi-toolbar"><label>調整する読取枠<select id="region-select"></select></label><label class="check"><input id="region-draw" type="checkbox">画像上でドラッグして枠を変更</label><button id="regions-reset">読取枠を初期値に戻す</button></div>
   <div id="region-coordinates" class="layout-fields"></div>
   <p class="hint">選手1〜5は画面の上から順です。読取枠の変更も画面上部の反映ボタンでローカル保存されます。チャンピオン画像・BANアイコン・オブジェクトアイコンの識別はOCRの対象外です。</p>
+  <p id="winner-hint" class="hint" hidden>青・赤それぞれの勝利読取枠を、元画面で各サイドの WIN / VICTORY が出る位置に合わせます。どちらのサイドか画面で確認できない場合は、「試合結果」の「勝利チーム」で選択してください。</p>
   <div class="button-row"><button id="scan-once" class="primary">OCRを1回実行</button><button id="scan-auto">連続読取を開始</button><button id="scan-stop">連続読取を停止</button><span id="scan-status" role="status">読取待機中</span></div>
  </article>
  <article class="panel"><div class="panel-heading"><h2>認識候補の確認</h2><button id="accept-ocr" class="primary">選択した候補を下書きへ</button></div>
@@ -56,8 +57,15 @@ function selectReference(id){
 function selectProfile(id){
  stopScanning();sourceVersion++;rows=[];binding=null;previousValues.clear();
  profile=profiles.find(p=>p.id===id);if(!profile)return;
- regions=structuredClone(draft?.ocrRegions?.[id]||profile.regions);selectedRegion=0;
+ regions=loadRegions();selectedRegion=0;
  refreshRegions();renderCandidates();
+}
+function loadRegions(){
+ const saved=draft?.ocrRegions?.[profile.id];
+ if(!Array.isArray(saved))return structuredClone(profile.regions);
+ const missing=profile.regions.filter(region=>region.kind==='winner' &&
+  !saved.some(row=>row.id===region.id || (row.kind==='winner' && row.side===region.side)));
+ return structuredClone(saved.length+missing.length<=40?[...saved,...missing]:saved);
 }
 function refreshLayout(){
  if(!draft)return;const l={...layoutDefaults,...draft.layout};v('layout-preset').value=l.preset;
@@ -68,7 +76,7 @@ function changeLayout(){draft.layout={...layoutDefaults,...draft.layout,preset:v
 v('layout-preset').addEventListener('change',changeLayout);
 v('layout-fields').addEventListener('input',e=>{if(!e.target.dataset.layout||!e.target.checkValidity())return;draft.layout={...layoutDefaults,...draft.layout,[e.target.dataset.layout]:Number(e.target.value)};changed();});
 v('layout-reset').addEventListener('click',()=>{draft.layout={...layoutDefaults};refreshLayout();changed();});
-addEventListener('vision-open',()=>{refreshLayout();if(profile){regions=structuredClone(draft?.ocrRegions?.[profile.id]||profile.regions);refreshRegions();}});
+addEventListener('vision-open',()=>{refreshLayout();if(profile){regions=loadRegions();refreshRegions();}});
 v('reference-select').addEventListener('change',e=>selectReference(e.target.value));
 v('vision-profile').addEventListener('change',e=>selectProfile(e.target.value));
 v('reference-scene').addEventListener('click',()=>{if(!targetReference)return;draft.scene=targetReference.scene;draft.layout={...layoutDefaults,...draft.layout};changed();message('参考画面に対応するシーンをプレビューしています。');});
@@ -105,7 +113,7 @@ function drawSource(){
 v('reference-show').addEventListener('change',()=>{document.querySelector('#reference-bg').hidden=!v('reference-show').checked;drawSource();});
 setInterval(()=>{if(source&&(sourceKind==='capture'||sourceKind==='video')&&!vision.hidden)drawSource();},500);
 
-function refreshRegions(){v('region-select').innerHTML=regions.map((r,i)=>`<option value="${i}">${esc(r.label||r.id)}</option>`).join('');v('region-select').value=selectedRegion;regionFields();drawRegions();}
+function refreshRegions(){v('region-select').innerHTML=regions.map((r,i)=>`<option value="${i}">${esc(r.label||r.id)}</option>`).join('');v('region-select').value=selectedRegion;v('winner-hint').hidden=!regions.some(r=>r.kind==='winner');regionFields();drawRegions();}
 function regionFields(){const region=regions[selectedRegion];if(!region)return;v('region-coordinates').innerHTML=region.rect.map((n,i)=>`<label>${['X','Y','幅','高さ'][i]}<input type="number" min="0" max="1920" step="1" data-coordinate="${i}" value="${n}"></label>`).join('');}
 function saveRegions(){draft.ocrRegions={...draft.ocrRegions,[profile.id]:structuredClone(regions)};sourceVersion++;rows=[];binding=null;previousValues.clear();changed();renderCandidates();drawRegions();}
 v('region-select').addEventListener('change',e=>{selectedRegion=Number(e.target.value);regionFields();drawRegions();});
@@ -119,6 +127,7 @@ function drawRegions(){roiCtx.clearRect(0,0,1920,1080);regions.forEach((r,i)=>{r
 
 async function scan(){
  if(scanBusy)return;
+ if(!draft||!profile)throw Error('試合データと読取枠を読み込み中です。');
  if(!source||!drawSource())throw Error('16:9の取得元画像・映像を選択してください。');
  if(!v('source-confirm').checked)throw Error('大会配信ではなく、ゲームの元画面を選択したことを確認してください。');
  if(regions.some(r=>{const [x,y,w,h]=r.rect;return !r.rect.every(Number.isInteger)||x<0||y<0||w<1||h<1||x+w>1920||y+h>1080;}))throw Error('読取枠は1920×1080の内側で、幅・高さを1以上にしてください。');
@@ -131,12 +140,33 @@ async function scan(){
  try{const response=await fetch('/ocr',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:frozen.toDataURL('image/png'),regions:capturedRegions})});const result=await response.json();if(!response.ok)throw Error(result.error);
   if(version!==sourceVersion)return;
   rows=result.rows.map(r=>({...r,crop:crops.get(r.id)}));binding=captureBinding;
-  v('ocr-diagnostics').textContent=`実ゲームOCR実行済み · ${capturedAt.toLocaleTimeString('ja-JP')}取得 · ${result.engine} · OCR入力 ${result.imageSize.join('×')} · 処理 ${result.elapsedMs}ms · 候補 ${rows.filter(r=>r.value!==null).length}/${rows.length} · 不一致 ${rows.filter(r=>r.status==='conflict').length} · 読取不能 ${rows.filter(r=>r.status==='unreadable').length}（精度は未判定・目視比較が必要）`;
+  v('ocr-diagnostics').textContent=`実ゲームOCR実行済み · ${capturedAt.toLocaleTimeString('ja-JP')}取得 · ${result.engine} · OCR入力 ${result.imageSize.join('×')} · 処理 ${result.elapsedMs}ms · 候補 ${rows.filter(r=>r.value!==null).length}/${rows.length} · 不一致 ${rows.filter(r=>r.status==='conflict'||r.status==='winner-conflict').length} · 読取不能 ${rows.filter(r=>r.status==='unreadable').length}（精度は未判定・目視比較が必要）`;
   for(const r of rows){r.stable=r.value!==null&&JSON.stringify(previousValues.get(r.id))===JSON.stringify(r.value);previousValues.set(r.id,r.value);}
   renderCandidates();v('scan-status').textContent=`${rows.filter(r=>r.value!==null).length} / ${rows.length}項目の候補 · ${(result.elapsedMs/1000).toFixed(1)}秒 · 要目視確認`;
  }catch(e){v('ocr-diagnostics').textContent='OCRエラー: '+e.message;throw e;}finally{scanBusy=false;v('scan-once').disabled=false;}
 }
-function renderCandidates(){v('ocr-results').innerHTML=rows.length?rows.map((r,i)=>`<tr><td><input aria-label="${esc(r.label||r.id)}を採用" type="checkbox" data-result="${i}" ${r.value===null?'disabled':''}></td><td>${esc(r.label||r.id)}</td><td>${r.crop?`<img class="ocr-crop" src="${r.crop}" alt="${esc(r.label||r.id)}の読取時画像">`:''}</td><td>${r.raw.map(esc).join('<br>')}</td><td>${r.value===null?'—':r.kind==='winner'?'勝利表記あり':esc(Array.isArray(r.value)?r.value.join(' / '):r.value)}</td><td>${r.status==='conflict'?'前処理間で不一致':r.value===null?'読取不能・値を保持':r.agreement?'2方式一致':'単方式のみ'}${r.stable?' / 連続一致':''}</td></tr>`).join(''):'<tr><td colspan="6">読取結果はまだありません。</td></tr>';}
+function candidateValue(row){
+ if(row.value===null)return '—';
+ if(row.kind==='winner')return `${draft.teams[binding.sides[row.side]].name} 勝利`;
+ return Array.isArray(row.value)?row.value.join(' / '):row.value;
+}
+function candidateStatus(row){
+ if(row.status==='winner-conflict')return '両サイドで勝利表記を検出・採用不可';
+ if(row.status==='conflict')return row.kind==='winner'?'勝利と敗北の表記を検出・採用不可':'前処理間で不一致';
+ if(row.value===null)return row.kind==='winner'?'勝利表記を確認できず・値を保持':'読取不能・値を保持';
+ const agreement=row.agreement?'2方式一致':'単方式のみ';
+ return row.stable?`${agreement} / 連続一致`:agreement;
+}
+function renderCandidates(){
+ v('ocr-results').innerHTML=rows.length?rows.map((r,i)=>`<tr>
+  <td><input aria-label="${esc(r.label||r.id)}を採用" type="checkbox" data-result="${i}" ${r.value===null?'disabled':''}></td>
+  <td>${esc(r.label||r.id)}</td>
+  <td>${r.crop?`<img class="ocr-crop" src="${r.crop}" alt="${esc(r.label||r.id)}の読取時画像">`:''}</td>
+  <td>${r.raw.map(esc).join('<br>')}</td>
+  <td>${esc(candidateValue(r))}</td>
+  <td>${candidateStatus(r)}</td>
+ </tr>`).join(''):'<tr><td colspan="6">読取結果はまだありません。</td></tr>';
+}
 v('scan-once').addEventListener('click',()=>scan().catch(e=>{v('scan-status').textContent=e.message;}));
 v('scan-auto').addEventListener('click',()=>{if(v('scan-auto').dataset.running)return;v('scan-auto').dataset.running='yes';v('scan-auto').textContent='連続読取中（候補のみ）';async function next(){try{await scan();}catch(e){v('scan-status').textContent=e.message;stopScanning();}if(v('scan-auto').dataset.running)scanTimer=setTimeout(next,3000);}next();});
 v('scan-stop').addEventListener('click',()=>{stopScanning();v('scan-status').textContent='連続読取を停止しました。';});

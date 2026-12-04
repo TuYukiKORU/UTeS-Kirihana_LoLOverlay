@@ -13,6 +13,8 @@ import time
 
 ROOT = Path(__file__).resolve().parent
 LOCK = threading.Lock()
+WINNER_WORD = re.compile(r'\b(?:WIN|VICTORY)\b', re.I)
+LOSER_WORD = re.compile(r'\b(?:LOSS|LOSE|DEFEAT)\b', re.I)
 ALLOWED_FIELDS = {'kills', 'gold', 'name', 'winner'} | {
     f'players.{i}.{key}' for i in range(5)
     for key in ('name', 'champion', 'damage', 'kda')
@@ -51,7 +53,7 @@ def parse_text(text, kind):
     if kind == 'text':
         return text[:100] if len(text)>=2 and re.fullmatch(r"[A-Za-z0-9 ._'\-]+",text) and re.search(r'[A-Za-z]',text) else None
     if kind == 'winner':
-        return True if re.search(r'\b(?:WIN|VICTORY)\b', text, re.I) and not re.search(r'\b(?:LOSS|LOSE)\b', text, re.I) else None
+        return True if WINNER_WORD.search(text) and not LOSER_WORD.search(text) else None
     normalized = re.sub(r'\s+', '', text).strip('.,:;')
     if kind in ('kda', 'team_kda'):
         match = re.fullmatch(r'(\d{1,3})/(\d{1,3})/(\d{1,3})', normalized)
@@ -71,6 +73,31 @@ def parse_text(text, kind):
         value = round(float(match[1]) * (1000 if match[2] else 1))
         return value if value <= 2000000 else None
     return None
+
+
+def recognition_rows(regions, recognized):
+    rows = []
+    winner_sides = set()
+    for region in regions:
+        texts = [recognized.get(f'{region["id"]}-{variant}', '') for variant in ('contrast', 'color')]
+        values = [parse_text(text, region['kind']) for text in texts]
+        usable = [value for value in values if value is not None]
+        conflict = len(usable) == 2 and usable[0] != usable[1]
+        if region['kind'] == 'winner' and any(WINNER_WORD.search(text) for text in texts):
+            winner_sides.add(region['side'])
+            conflict = any(LOSER_WORD.search(text) for text in texts)
+        value = usable[0] if usable and not conflict else None
+        if region['field'] == 'gold' and isinstance(value, int) and value > 250000:
+            value = None
+        rows.append({**region, 'raw': texts, 'value': value,
+                     'status': 'conflict' if conflict else 'candidate' if value is not None else 'unreadable',
+                     'agreement': len(usable) == 2 and not conflict, 'confidence': None})
+
+    if len(winner_sides) > 1:
+        for row in rows:
+            if row['kind'] == 'winner' and row['value'] is True:
+                row.update(value=None, status='winner-conflict', agreement=False)
+    return rows
 
 
 def read_image(data_url):
@@ -138,19 +165,7 @@ def recognize(data_url, regions):
             if result.returncode:
                 raise RuntimeError('ローカルOCRを起動できません。setup.batとWindows英語OCR言語を確認してください。 '+result.stderr.strip()[:400])
             recognized = {r['id']:r['text'] for r in json.loads(result.stdout)}
-        rows = []
-        for region in regions:
-            texts = [recognized.get(f'{region["id"]}-{v}','') for v in ('contrast','color')]
-            values = [parse_text(t,region['kind']) for t in texts]
-            usable = [v for v in values if v is not None]
-            conflict = len(usable)==2 and usable[0]!=usable[1]
-            value = usable[0] if usable and not conflict else None
-            if region['field']=='gold' and isinstance(value,int) and value>250000:
-                value=None
-            rows.append({**region, 'raw':texts, 'value':value,
-                         'status':'conflict' if conflict else 'candidate' if value is not None else 'unreadable',
-                         'agreement':len(usable)==2 and not conflict,
-                         'confidence':None})
+        rows = recognition_rows(regions, recognized)
         return {'rows':rows,'elapsedMs':round((time.monotonic()-started)*1000),
                 'engine':'Windows OCR · en-US · offline', 'imageSize':source_size}
     except subprocess.TimeoutExpired as exc:
