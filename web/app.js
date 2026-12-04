@@ -9,8 +9,12 @@ const sponsorCountLimit=20;
 const tournamentLogoFileLimit=1_000_000;
 const tournamentLogoDataLimit=4*Math.ceil(tournamentLogoFileLimit/3)+'data:image/jpeg;base64,'.length;
 const imageTypes=['image/png','image/jpeg','image/webp'];
-const sceneLabels={draft:'BAN / PICK',game:'試合中',result:'試合結果',cover:'中断'};
-const sceneTabs={draft:'draft',game:'match',result:'result',cover:'cover'};
+const sceneLabels={draft:'BAN / PICK',game:'試合中',result:'試合結果',cover:'中断',slide:'スライド',waiting:'待機画面'};
+const sceneTabs={draft:'draft',game:'match',result:'result',cover:'cover',slide:'slide',waiting:'waiting'};
+const bgmFilePattern=/^[a-f0-9]{64}\.(?:mp3|wav|ogg|m4a)$/;
+const bgmPreview=createBgmPlayer();
+let bgmScene='waiting';
+let bgmUploadPending=false;
 let output, outputGeneration=0;
 let draftCursor, draftFirstSide;
 let draft,live,revision=0,tab=new URLSearchParams(location.search).get('tab')==='vision'?'vision':'teams',dirty=false,busy=false,objectiveTeam='a',objectiveKind='dragon';
@@ -47,6 +51,7 @@ function showScenePicker(){
  }
 }
 function setTab(next){
+ if(next!=='bgm')bgmPreview.stop();
  tab=next;
  for(const button of document.querySelectorAll('.control-editor [data-tab]')){
   const active=button.dataset.tab===tab;
@@ -153,10 +158,51 @@ async function addSponsors(files){
   render();
  }catch{message('スポンサー画像を読み込めませんでした。',true);}
 }
+function renderBgmControls(){
+ const settings=draft.bgm??{};
+ const track=settings[bgmScene];
+ const tracks=new Map(Object.values(settings).map(item=>[item.file,item.name]));
+ const fileOptions=[...tracks].map(([file,name])=>
+  '<option value="'+esc(file)+'" '+(file===track?.file?'selected':'')+'>'+esc(name)+'</option>').join('');
+ return '<article class="panel"><h2>シーン別BGM</h2><label>シーン<select id="bgm-scene">'+
+  Object.entries(sceneLabels).map(([scene,label])=>'<option value="'+scene+'" '+
+   (scene===bgmScene?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
+  '<label>音楽<select id="bgm-track" '+(bgmUploadPending?'disabled':'')+'><option value="">音楽なし</option>'+
+  fileOptions+'</select></label><label>音楽ファイル<input id="bgm-file" type="file" accept=".mp3,.wav,.ogg,.m4a" '+
+  (bgmUploadPending?'disabled':'')+'></label><div class="button-row">'+
+  '<button data-action="play-bgm" '+(track?'':'disabled')+'>BGMを試聴</button>'+
+  '<button data-action="stop-bgm">試聴を停止</button></div>'+
+  '<p class="hint">MP3 / WAV / OGG / M4A、100 MiB以下。本番へ反映後、設定したシーンでループ再生します。</p></article>';
+}
+
+async function uploadBgm(file, scene) {
+ if(!file||bgmUploadPending)return;
+ const extension=file.name.match(/\.(mp3|wav|ogg|m4a)$/i)?.[0].toLowerCase();
+ if(!extension||!file.size||file.size>100*1024*1024){
+  message('MP3・WAV・OGG・M4Aの100 MiB以下のファイルを選択してください。',true);
+  return;
+ }
+ const editedDraft=draft;
+ bgmUploadPending=true;
+ render();
+ try{
+  const response=await fetch('/bgm/upload/'+extension,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:file});
+  const result=await response.json();
+  if(!response.ok||!bgmFilePattern.test(result.file))throw new Error(result.error||'BGMの登録に失敗しました。');
+  if(draft!==editedDraft)return;
+  bgmPreview.stop();
+  (draft.bgm??={})[scene]={name:file.name.slice(0,160),file:result.file};
+  changed();
+ }catch(error){message(error.message,true);}
+ finally{bgmUploadPending=false;render();}
+}
+
 function render(){if(!draft)return;
  $('#vision').hidden=tab!=='vision'; if(tab==='vision')window.dispatchEvent(new Event('vision-open'));
  const teamPanels=fn=>`<div class="two-col">${['blue','red'].map(side=>{let id=draft.sides[side],t=draft.teams[id];return `<article class="panel ${side}"><div class="panel-heading"><h2>${esc(t.name)}</h2><span class="badge">${side.toUpperCase()} / TEAM ${id.toUpperCase()}</span></div>${fn(t,id)}</article>`;}).join('')}</div>`;
  let html='';
+ if(tab==='bgm')html=renderBgmControls();
+ if(tab==='slide'||tab==='waiting')html=Intermission.editor(tab,draft.intermission??Intermission.defaults());
  if(tab==='teams') html=`<div class="toolbar"><p>チームIDに選手・記録を保持します。サイド交換で記録は移動しません。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${field('チーム名',`teams.${id}.name`,t.name)}${teamLogoFields(t,id)}<div class="players">${t.players.map((p,i)=>field(`選手 ${i+1}`,`teams.${id}.players.${i}.name`,p.name)).join('')}</div>`);
  if(tab==='match') html=teamPanels((t,id)=>`${field('キル数',`teams.${id}.kills`,t.kills,'number')}${field('チーム合計ゴールド',`teams.${id}.gold`,t.gold,'number')}`)+`<article class="panel"><h2>オブジェクト獲得</h2><div class="two-col"><label>獲得チーム<select id="objective-team">${Object.entries(teamOptions()).map(([id,n])=>`<option value="${id}" ${id===objectiveTeam?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>種類<select id="objective-kind">${Object.entries(objects).map(([id,n])=>`<option value="${id}" ${id===objectiveKind?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="button-row"><button data-action="effect">演出をプレビュー</button><button data-action="record">取得を記録（下書き）</button><button data-action="stop">演出を終了</button></div><p class="hint">演出は6秒間。再生だけでは取得数を加算しません。本番反映時に演出が始まります。</p><ul class="events">${draft.events.map(e=>`<li><span>${esc(draft.teams[e.team].name)} · ${objects[e.kind]}</span><button data-action="delete-event" data-id="${esc(e.id)}">取消</button></li>`).join('')||'<li>取得記録なし</li>'}</ul></article>`;
  if(tab==='cover') html=`<article class="panel"><h2>中断画面</h2>${field('見出し','cover.title',draft.cover.title)}${field('補足','cover.subtitle',draft.cover.subtitle)}<p class="hint">プレビューで「中断」を選ぶと、画面全体を覆うふた絵を確認できます。</p></article>`;
@@ -166,7 +212,7 @@ function render(){if(!draft)return;
  if(tab==='match')html+=renderSponsorControls();
  $('#editor').innerHTML=demoMode?html.replaceAll('本番','試験表示').replaceAll('data/live.json','data/demo.json').replaceAll(`${location.origin}/overlay`,`${location.origin}/overlay?demo=1`):html;
 }
-function assign(path,value){const keys=path.split('.');let obj=draft;for(const k of keys.slice(0,-1))obj=obj[k];obj[keys.at(-1)]=value;}
+function assign(path,value){const keys=path.split('.');if(keys[0]==='intermission')draft.intermission??=Intermission.defaults();let obj=draft;for(const k of keys.slice(0,-1))obj=obj[k];obj[keys.at(-1)]=value;}
 function updateTeamTag(input){
  const id=input.dataset.teamTag;
  if(!id)return;
@@ -190,8 +236,24 @@ $('#editor').addEventListener('input',e=>{
  fields.querySelector('.team-logo img').style.setProperty('--logo-scale',scale/100);
  changed();
 });
-$('#editor').addEventListener('input',e=>{const path=e.target.dataset.path;if(!path)return;let v=e.target.type==='checkbox'?e.target.checked:e.target.value;if(e.target.type==='number'){if(!e.target.checkValidity())return;v=v===''?null:Number(v);}if(path==='winner'&&v==='')v=null;assign(path,v);changed();});
+$('#editor').addEventListener('input',e=>{const path=e.target.dataset.path;if(!path)return;let v=e.target.type==='checkbox'?e.target.checked:e.target.value;if(e.target.type==='number'){if(!e.target.checkValidity())return;v=v===''&&!path.startsWith('intermission.')?null:Number(v);}if(path==='winner'&&v==='')v=null;assign(path,v);changed();});
 $('#editor').addEventListener('change',async e=>{
+ if(e.target.id==='bgm-scene'){
+  bgmPreview.stop();
+  bgmScene=e.target.value;
+  render();
+  return;
+ }
+ if(e.target.id==='bgm-track'){
+  const track=Object.values(draft.bgm??{}).find(item=>item.file===e.target.value);
+  bgmPreview.stop();
+  if(track)(draft.bgm??={})[bgmScene]=track;
+  else if(draft.bgm)delete draft.bgm[bgmScene];
+  changed();
+  render();
+  return;
+ }
+ if(e.target.id==='bgm-file'){await uploadBgm(e.target.files[0],bgmScene);return;}
  if(e.target.id==='objective-team')objectiveTeam=e.target.value;
  if(e.target.id==='objective-kind')objectiveKind=e.target.value;
  if(e.target.id==='sponsor-files'){
@@ -211,13 +273,17 @@ $('#editor').addEventListener('change',async e=>{
  if(e.target.id==='import'){const f=e.target.files[0];if(!f)return;try{if(f.size>7000000)throw Error();const s=JSON.parse(await f.text());validateImport(s);if(!await confirmAction('現在の下書きを読み込んだデータで置き換えますか？'))return;draft=s;draftCursor=draftFirstSide=undefined;draft.effect=null;changed();render();message('プレビューへ読み込みました。本番は変更していません。');}catch{message('対応する保存JSONではありません。',true);}}
 });
 function validateImport(s){
+ if(s?.bgm!==undefined&&(!s.bgm||Array.isArray(s.bgm)||typeof s.bgm!=='object'||
+    Object.entries(s.bgm).some(([scene,track])=>!Object.hasOwn(sceneLabels,scene)||!track||
+     typeof track.name!=='string'||track.name.length>160||typeof track.file!=='string'||!bgmFilePattern.test(track.file))))throw Error();
+ if(s?.intermission!==undefined&&!Intermission.valid(s.intermission))throw Error();
  if(s?.sponsors!==undefined&&(!Array.isArray(s.sponsors)||s.sponsors.length>sponsorCountLimit||
     s.sponsors.some(image=>typeof image!=='string'||!/^data:image\/(png|jpeg|webp);base64,/.test(image))||
     s.sponsors.reduce((total,image)=>total+image.length,0)>sponsorDataLimit))throw Error();
  if(s?.draftFlow&&(!Number.isInteger(s.draftFlow.step)||s.draftFlow.step<0||s.draftFlow.step>20||typeof s.draftFlow.enabled!=='boolean'||!['blue','red'].includes(s.draftFlow.firstSide??'blue')||(s.draftFlow.last!=null&&(!Number.isInteger(s.draftFlow.last)||s.draftFlow.last<0||s.draftFlow.last>=s.draftFlow.step))))throw Error();
  if(s?.draftFlow?.completedAt!==undefined&&
   (s.draftFlow.step!==20||!Number.isInteger(s.draftFlow.completedAt)||s.draftFlow.completedAt<0||s.draftFlow.completedAt>1e15))throw Error();
- if(!s||s.schema!==1||!['game','draft','result'].includes(s.scene)||typeof s.matchId!=='string'||typeof s.damageLabel!=='string'||!s.sides||Object.keys(s.sides).sort().join()!=='blue,red'||Object.values(s.sides).sort().join()!=='a,b'||![null,'a','b'].includes(s.winner)||!s.cover||typeof s.cover.visible!=='boolean'||typeof s.cover.title!=='string'||typeof s.cover.subtitle!=='string'||!Array.isArray(s.events)||s.events.length>1000)throw Error();
+ if(!s||s.schema!==1||!['game','draft','result','slide','waiting'].includes(s.scene)||typeof s.matchId!=='string'||typeof s.damageLabel!=='string'||!s.sides||Object.keys(s.sides).sort().join()!=='blue,red'||Object.values(s.sides).sort().join()!=='a,b'||![null,'a','b'].includes(s.winner)||!s.cover||typeof s.cover.visible!=='boolean'||typeof s.cover.title!=='string'||typeof s.cover.subtitle!=='string'||!Array.isArray(s.events)||s.events.length>1000)throw Error();
  const str=v=>typeof v==='string'&&v.length<=100;const num=v=>v===null||(Number.isInteger(v)&&v>=0&&v<=100000000);
  for(const id of ['a','b']){const t=s.teams?.[id];if(!t||!str(t.name)||(t.logoScale!==undefined&&!TeamDisplay.validLogoScale(t.logoScale))||(t.tag!==undefined&&!str(t.tag))||typeof t.logo!=='string'||t.logo.length>3000000||(t.logo&&!/^data:image\/(png|jpeg|webp);base64,/.test(t.logo))||!num(t.kills)||!num(t.gold)||!Array.isArray(t.players)||t.players.length!==5||!Array.isArray(t.bans)||t.bans.length!==5||!t.bans.every(str))throw Error();for(const p of t.players)if(!str(p.name)||!str(p.champion)||!['kills','deaths','assists','damage'].every(k=>num(p[k])))throw Error();}
  if(s.tournamentName!==undefined&&!str(s.tournamentName))throw Error();
@@ -228,9 +294,19 @@ function validateImport(s){
  const ids=new Set();for(const e of s.events){if(!e||!str(e.id)||ids.has(e.id)||!['a','b'].includes(e.team)||!Object.hasOwn(objects,e.kind))throw Error();ids.add(e.id);}
 }
 $('#editor').addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b)return;const action=b.dataset.action;
+ if(action==='play-bgm'){
+  bgmPreview.select(draft.bgm?.[bgmScene]?.file);
+  try{await bgmPreview.play();}catch(error){if(error.name!=='AbortError')message('BGMを再生できませんでした。',true);}
+  return;
+ }
+ if(action==='stop-bgm'){bgmPreview.stop();return;}
  if(action==='export'){const url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`lol-overlay-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
  if(action==='reload'){if(await confirmAction('未反映の編集を破棄して、本番から読み直しますか？'))load();return;}
  if(action==='swap')[draft.sides.blue,draft.sides.red]=[draft.sides.red,draft.sides.blue];
+ if(action==='start-wait-clock'||action==='stop-wait-clock'){
+  const settings=draft.intermission??=Intermission.defaults();
+  settings.endsAt=action==='start-wait-clock'&&settings.duration?Date.now()+settings.duration*1000:0;
+ }
  if(action==='remove-logo'){
   const team=draft.teams[b.dataset.team];
   team.logo='';
@@ -281,6 +357,7 @@ function acceptOutput(data){
  live=data.state;
 }
 function resetDraft(data){
+ bgmPreview.stop();
  acceptOutput(data);
  draftCursor=draftFirstSide=undefined;
  draft=structuredClone(live);
@@ -336,6 +413,7 @@ $('#publish').addEventListener('click',async()=>{
  if(sent.effect&&sent.effect.id!==live.effect?.id)sent.effect.until=Date.now()+6000;
  try{
   await publishState(sent);
+  bgmPreview.stop();
   if(JSON.stringify(draft)===snapshot){
    draft=structuredClone(live);
    dirty=false;

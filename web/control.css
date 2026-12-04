@@ -29,7 +29,7 @@
 .control-workspace { display: grid; gap: 24px; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); }
 .control .monitor { position: sticky; top: calc(var(--publish-offset) + 12px); align-self: start; }
 .control .monitor h2 { font-size: 18px; margin-bottom: 10px; }
-#scene-picker { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+#scene-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 #scene-picker button { padding-inline: 4px; min-height: 42px; }
 #scene-picker button[aria-pressed="true"],
 #settings-menu button[aria-current="true"] { border-color: #c7f16b; color: #d9f4a9; }

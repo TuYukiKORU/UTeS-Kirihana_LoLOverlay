@@ -1,12 +1,14 @@
 """Local-only overlay host. No game, Riot, or external service connections."""
 import argparse
 import copy
+import hashlib
 import json
 import os
 import re
 import sys
 import socket
 from pathlib import Path
+import shutil
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -29,6 +31,16 @@ DRAFT_FIGMA_ASSETS = {
 RESULT_FIGMA_ASSETS = {'ResultsHeaderBackground.png', 'WinnerBadgeLeft.png', 'GameTimeBadge.png',
                        'PlayerStatsLeft01.png', 'HeadingDividerLeft.svg'}
 GAME_FIGMA_ASSETS = {'hud-left.svg', 'hud-right.svg', 'objective-outer.svg', 'objective-inner.svg'}
+SLIDE_ORIGIN = 'https://accup-slides.kirihana.com'
+WAIT_ASSETS = {'divider.svg': 'image/svg+xml', 'chevrons.svg': 'image/svg+xml',
+               'symbol.svg': 'image/svg+xml', 'wordmark.svg': 'image/svg+xml',
+               'background.png': 'image/png', 'oswald-bold.ttf': 'font/ttf',
+               'JetBrainsMono-ExtraBold.ttf': 'font/ttf'}
+BGM_DIR = ROOT / 'data' / 'bgm'
+BGM_TYPES = {'.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4'}
+BGM_FILE = re.compile(r'[a-f0-9]{64}\.(?:mp3|wav|ogg|m4a)')
+BGM_LIMIT = 100 * 1024 * 1024
+SCENES = ('game', 'draft', 'result', 'slide', 'waiting')
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -58,7 +70,7 @@ def initial_state():
 def validate(state):
     if not isinstance(state, dict) or state.get('schema') != 1:
         raise ValueError('対応していない保存形式です')
-    if state.get('scene') not in ('game', 'draft', 'result'):
+    if state.get('scene') not in SCENES:
         raise ValueError('表示シーンが不正です')
     if sorted(state.get('sides', {}).values()) != ['a', 'b'] or set(state['sides']) != {'blue', 'red'}:
         raise ValueError('サイド設定が不正です')
@@ -139,6 +151,18 @@ def validate(state):
         raise ValueError('ふた絵設定が不正です')
     string(state['cover']['title'])
     string(state['cover']['subtitle'])
+    if 'intermission' in state:
+        validate_intermission(state['intermission'])
+    bgm = state.get('bgm', {})
+    if not isinstance(bgm, dict) or bgm.keys() - {*SCENES, 'cover'}:
+        raise ValueError('BGMのシーン設定が不正です')
+    for track in bgm.values():
+        if not isinstance(track, dict):
+            raise ValueError('BGMの設定が不正です')
+        string(track.get('name'), 160)
+        string(track.get('file'), 68)
+        if not BGM_FILE.fullmatch(track['file']):
+            raise ValueError('BGMのファイル名が不正です')
     ids = set()
     if len(state['events']) > 1000:
         raise ValueError('取得記録が多すぎます')
@@ -155,6 +179,50 @@ def validate(state):
         if type(effect['until']) not in (int, float) or not 0 <= effect['until'] <= 1e15:
             raise ValueError('演出時刻が不正です')
     return state
+
+
+def validate_intermission(settings):
+    def require(condition):
+        if not condition:
+            raise ValueError('スライドまたは待機画面の設定が不正です')
+
+    require(isinstance(settings, dict))
+    for key in ('slideProfile', 'waitingProfile'):
+        profile = settings.get(key)
+        require(isinstance(profile, str) and re.fullmatch(r'[a-zA-Z0-9_-]{0,100}', profile))
+    for key in ('hashtag', 'message'):
+        require(isinstance(settings.get(key), str) and len(settings[key]) <= 100)
+    for key, limit in (('interval', 3600), ('duration', 5999), ('endsAt', 10**15)):
+        require(type(settings.get(key)) is int and 0 <= settings[key] <= limit)
+    rows = settings.get('matches')
+    require(isinstance(rows, list) and len(rows) == 4)
+    for row in rows:
+        require(isinstance(row, dict) and type(row.get('enabled')) is bool)
+        require(row.get('status') in ('upcoming', 'in-progress', 'finished'))
+        for key in ('left', 'right', 'time', 'score', 'details'):
+            require(isinstance(row.get(key), str) and len(row[key]) <= 100)
+
+
+def store_bgm(stream, length, extension):
+    if extension not in BGM_TYPES or not 0 < length <= BGM_LIMIT:
+        raise ValueError('MP3・WAV・OGG・M4Aの100 MiB以下のファイルを選択してください')
+    BGM_DIR.mkdir(parents=True, exist_ok=True)
+    temporary = BGM_DIR / (uuid.uuid4().hex + '.tmp')
+    digest = hashlib.sha256()
+    try:
+        with temporary.open('xb') as output:
+            while length:
+                chunk = stream.read(min(length, 1024 * 1024))
+                if not chunk:
+                    raise ValueError('音声ファイルの受信が途中で終了しました')
+                output.write(chunk)
+                digest.update(chunk)
+                length -= len(chunk)
+        name = digest.hexdigest() + extension
+        temporary.replace(BGM_DIR / name)
+        return name
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 class Store:
@@ -196,7 +264,7 @@ def handler_for(store, demo_store=None):
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
-            self.send_header('Content-Security-Policy', "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'self'")
+            self.send_header('Content-Security-Policy', f"default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-src 'self' {SLIDE_ORIGIN}; frame-ancestors 'self'")
             self.end_headers()
             self.wfile.write(body)
 
@@ -208,6 +276,13 @@ def handler_for(store, demo_store=None):
             if not self.local_request():
                 return self.reply(403, {'error': '127.0.0.1から開いてください'})
             route = urlsplit(self.path).path
+            if route.startswith('/bgm/'):
+                return self.send_bgm(route.removeprefix('/bgm/'))
+            if route.startswith('/wait-assets/'):
+                name = route.removeprefix('/wait-assets/')
+                if name in WAIT_ASSETS:
+                    return self.reply(200, (ROOT / 'assets' / 'wait-schedule' / name).read_bytes(), WAIT_ASSETS[name])
+                return self.reply(404, {'error': 'Not found'})
             if route == '/state':
                 return self.reply(200, store.read())
             if route.startswith('/game-figma/'):
@@ -294,6 +369,9 @@ def handler_for(store, demo_store=None):
                      '/overlay': ('overlay.html', 'text/html; charset=utf-8'),
                      '/app.js': ('app.js', 'text/javascript; charset=utf-8'),
                      '/overlay.js': ('overlay.js', 'text/javascript; charset=utf-8'),
+                     '/bgm.js': ('bgm.js', 'text/javascript; charset=utf-8'),
+                     '/intermission.js': ('intermission.js', 'text/javascript; charset=utf-8'),
+                     '/intermission.css': ('intermission.css', 'text/css; charset=utf-8'),
                      '/vision.js': ('vision.js', 'text/javascript; charset=utf-8'),
                      '/control.css': ('control.css', 'text/css; charset=utf-8'),
                      '/overlay-art.css': ('overlay-art.css', 'text/css; charset=utf-8'),
@@ -304,9 +382,62 @@ def handler_for(store, demo_store=None):
             name, mime = files[route]
             self.reply(200, (ROOT / 'web' / name).read_bytes(), mime)
 
+        def send_bgm(self, name):
+            if not BGM_FILE.fullmatch(name):
+                return self.reply(404, {'error': 'Not found'})
+            path = BGM_DIR / name
+            if not path.is_file():
+                return self.reply(404, {'error': 'Not found'})
+            with path.open('rb') as audio:
+                size = os.fstat(audio.fileno()).st_size
+                start, end = 0, size - 1
+                request_range = self.headers.get('Range')
+                if request_range:
+                    region = re.fullmatch(r'bytes=([0-9]{0,16})-([0-9]{0,16})', request_range)
+                    if region and region[1]:
+                        start = int(region[1])
+                        if region[2]:
+                            end = min(end, int(region[2]))
+                    elif region and region[2]:
+                        start = max(0, size - int(region[2]))
+                    if not region or not (region[1] or region[2]) or start > end:
+                        self.send_response(416)
+                        self.send_header('Content-Range', f'bytes */{size}')
+                        self.send_header('Content-Length', '0')
+                        self.end_headers()
+                        return
+                self.send_response(206 if request_range else 200)
+                self.send_header('Content-Type', BGM_TYPES[path.suffix])
+                self.send_header('X-Content-Type-Options', 'nosniff')
+                self.send_header('Accept-Ranges', 'bytes')
+                self.send_header('Content-Length', str(end - start + 1))
+                if request_range:
+                    self.send_header('Content-Range', f'bytes {start}-{end}/{size}')
+                self.end_headers()
+                if not request_range:
+                    shutil.copyfileobj(audio, self.wfile, 128 * 1024)
+                else:
+                    audio.seek(start)
+                    remaining = end - start + 1
+                    while remaining:
+                        chunk = audio.read(min(remaining, 128 * 1024))
+                        self.wfile.write(chunk)
+                        remaining -= len(chunk)
+
         def do_POST(self):
             if not self.local_request():
                 return self.reply(403, {'error': 'ローカル操作のみ許可されています'})
+            if self.path.startswith('/bgm/upload/'):
+                try:
+                    if self.headers.get('Content-Type') != 'application/octet-stream':
+                        raise ValueError('音声ファイルの形式が不正です')
+                    extension = self.path.removeprefix('/bgm/upload/')
+                    name = store_bgm(self.rfile, int(self.headers.get('Content-Length', 0)), extension)
+                    return self.reply(200, {'file': name})
+                except ValueError as exc:
+                    return self.reply(400, {'error': str(exc)})
+                except OSError:
+                    return self.reply(500, {'error': 'BGMを保存できませんでした'})
             if self.path not in ('/publish', '/demo/publish', '/ocr', '/ocr/self-test') or self.headers.get('Content-Type') != 'application/json':
                 return self.reply(400, {'error': '不正な操作です'})
             try:

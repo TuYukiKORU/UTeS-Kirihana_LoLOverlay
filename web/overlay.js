@@ -237,26 +237,32 @@ function animateResultTotals(result) {
  frame(performance.now());
 }
 function render(s) {
+ if(outputBgm){
+  outputBgm.select(s.bgm?.[s.cover.visible?'cover':s.scene]?.file);
+  playOutputBgm();
+ }
  const previous=current;
  if(s.scene==='result'&&(previous?.scene!=='result'||previous.matchId!==s.matchId||(previous.cover.visible&&!s.cover.visible))) {
   resultShownAt=performance.now();
  }
  current=s; applyLayout(s.layout); const blue=s.teams[s.sides.blue],red=s.teams[s.sides.red];
- if(s.scene==='game') sceneContent.innerHTML=renderGame(blue,red);
+ if(!s.cover.visible&&(s.scene==='slide'||s.scene==='waiting'))Intermission.render(sceneContent,s);
+ else if(s.scene==='game') sceneContent.innerHTML=renderGame(blue,red);
  else if(s.scene==='draft'){
   const sameDraft=previous?.scene==='draft'&&previous.matchId===s.matchId&&previous.sides.blue===s.sides.blue;
   sceneContent.innerHTML=renderChampionDraft(s,sameDraft?previous:null);
   fitDraftTags();
   for(const slot of sceneContent.querySelectorAll('[data-reveal="pending"]'))playDraftReveal(slot);
  }
- else {
+ else if(s.scene==='result'){
   sceneContent.innerHTML=renderResult(s);
   if(!s.cover.visible)animateResultTotals(sceneContent.firstElementChild);
  }
+ else sceneContent.replaceChildren();
  updateSponsors(s);
  tick();
  if(s.cover.visible) sceneContent.insertAdjacentHTML('beforeend',`<div class="cover"><div class="cover-mark">Ⅱ</div><small>BROADCAST INTERMISSION</small><h1>${esc(s.cover.title)}</h1><p>${esc(s.cover.subtitle)}</p><div>${logo(blue)}<span>VS</span>${logo(red)}</div></div>`);
- if(s.demo)sceneContent.insertAdjacentHTML('beforeend','<div class="demo-stamp">EXHIBITION / 架空の試験データ</div>');
+ if(s.demo&&!sceneContent.querySelector('.demo-stamp'))sceneContent.insertAdjacentHTML('beforeend','<div class="demo-stamp">EXHIBITION / 架空の試験データ</div>');
  if(artEnabled)applySceneArt();
 }
 function applySceneArt(){
@@ -285,6 +291,7 @@ async function refreshArt(){
  parent.postMessage({type:'art-status',statuses:Object.fromEntries(entries.map(([scene,status])=>[scene,status]))},location.origin);
 }
 function tick(){
+ if(current?.scene==='waiting'&&!current.cover.visible)Intermission.tick(sceneContent,current);
  if(current?.scene!=='game'||current.cover.visible){
   if(effectKey!==null)effectSlot.replaceChildren();
   effectKey=null;
@@ -329,6 +336,9 @@ function showObjective(effect,duration){
   [{opacity:0,transform:objectiveMotion.offset},{opacity:1,transform:'translateY(0)'}],
   {duration,easing:'ease-out'});
 }
+const outputBgm=!previewMode&&parent===window?createBgmPlayer():null;
+function playOutputBgm(){outputBgm?.play().catch(()=>{});}
+if(outputBgm)addEventListener('pointerdown',playOutputBgm);
 setInterval(tick,100);
 if(previewMode) addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==parent)return;
