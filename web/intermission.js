@@ -53,7 +53,7 @@ const Intermission = (() => {
    '大会ロゴとチーム名が一致するチームのロゴは既存設定から使用します。</p></article>'+
    '<article class="panel"><h2>対戦スケジュール</h2><datalist id="waiting-team-presets">'+
    TeamDisplay.presets.map(team=>'<option value="'+esc(team.tag)+'" label="'+
-    esc([team.university,team.name].filter(Boolean).join(' '))+'"></option>').join('')+
+    esc(team.name)+'"></option>').join('')+
    '</datalist><div class="two-col">'+rows+'</div></article>';
  }
 

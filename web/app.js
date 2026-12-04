@@ -15,6 +15,7 @@ const bgmFilePattern=/^[a-f0-9]{64}\.(?:mp3|wav|ogg|m4a)$/;
 const bgmPreview=createBgmPlayer();
 let bgmScene='waiting';
 let bgmUploadPending=false;
+let rosterTag='OECU';
 let output, outputGeneration=0;
 let draftCursor, draftFirstSide;
 let draft,live,revision=0,tab=new URLSearchParams(location.search).get('tab')==='vision'?'vision':'teams',dirty=false,busy=false,objectiveTeam='a',objectiveKind='dragon';
@@ -86,7 +87,36 @@ function teamLogoFields(team,id){
 function teamPresetField(id){
  return '<label>登録チームを呼び出す<select data-team-preset="'+id+'"><option value="">チームを選択</option>'+
   TeamDisplay.presets.map(team=>'<option value="'+esc(team.tag)+'">'+
-   esc(team.tag+' — '+[team.university,team.name].filter(Boolean).join(' '))+'</option>').join('')+'</select></label>';
+   esc(team.tag+' — '+team.name)+'</option>').join('')+'</select></label>';
+}
+function rosterNames(preset){
+ return draft.rosters?.[preset.tag]??preset.players;
+}
+function rosterPreset(team){
+ return TeamDisplay.findPreset(team.playerProfile?.tag)||
+  TeamDisplay.findPreset(team.tag)||TeamDisplay.findPreset(team.name);
+}
+function lineupFields(team,id){
+ const preset=rosterPreset(team);
+ const slots=team.playerProfile?.slots??Array(5).fill(null);
+ return team.players.map((player,index)=>{
+  const assigned=slots[index];
+  const controls=preset?`<label>選手 ${index+1}<select data-lineup-team="${id}" data-lineup-slot="${index}">
+   <option value="">未割り当て・直接入力</option>
+   ${rosterNames(preset).map((name,slot)=>`<option value="${slot}" ${slot===assigned?'selected':''}
+    ${(!name.trim()||slots.includes(slot))&&slot!==assigned?'disabled':''}>${esc(name||'（未登録）')}</option>`).join('')}
+   </select></label>`:'';
+  const manual=assigned===null?field(preset?'直接入力':`選手 ${index+1}`,`teams.${id}.players.${index}.name`,player.name):'';
+  return `<div>${controls}${manual}</div>`;
+ }).join('');
+}
+function rosterEditor(){
+ const preset=TeamDisplay.findPreset(rosterTag);
+ const names=rosterNames(preset);
+ return `<article class="panel"><h2>選手プロフィール</h2><label>編集する大学<select id="roster-team">
+  ${TeamDisplay.presets.map(team=>`<option value="${team.tag}" ${team.tag===rosterTag?'selected':''}>${esc(team.name)}</option>`).join('')}
+  </select></label><p class="hint">各大学に最大8人を登録できます。上の対戦チーム設定で、登録一覧から選手1〜5を選んでください。</p>
+  <div class="players">${names.map((name,index)=>`<label>登録枠 ${index+1}<input data-roster-index="${index}" maxlength="100" value="${esc(name)}"></label>`).join('')}</div></article>`;
 }
 function select(label,path,value,options){return `<label>${label}<select data-path="${path}">${Object.entries(options).map(([k,v])=>`<option value="${k}" ${String(value??'')===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;}
 function teamOptions(){return {a:draft.teams.a.name,b:draft.teams.b.name};}
@@ -213,7 +243,7 @@ function render(){if(!draft)return;
  let html='';
  if(tab==='bgm')html=renderBgmControls();
  if(tab==='slide'||tab==='waiting')html=Intermission.editor(tab,draft.intermission??Intermission.defaults());
- if(tab==='teams') html=`<div class="toolbar"><p>登録チームを選ぶと、チーム名・略称・ロゴ・仮の選手名が入ります。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${teamPresetField(id)}${field('チーム名',`teams.${id}.name`,t.name)}${teamLogoFields(t,id)}<div class="players">${t.players.map((p,i)=>field(`選手 ${i+1}`,`teams.${id}.players.${i}.name`,p.name)).join('')}</div>`);
+ if(tab==='teams') html=`<div class="toolbar"><p>登録チームを選び、選手プロフィールから対戦に出る選手を割り当てます。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${teamPresetField(id)}${field('チーム名',`teams.${id}.name`,t.name)}${teamLogoFields(t,id)}<div class="players" id="lineup-${id}">${lineupFields(t,id)}</div>`)+rosterEditor();
  if(tab==='match') html=teamPanels((t,id)=>`${teamPresetField(id)}${field('キル数',`teams.${id}.kills`,t.kills,'number')}${field('チーム合計ゴールド',`teams.${id}.gold`,t.gold,'number')}`)+`<article class="panel"><h2>オブジェクト獲得</h2><div class="two-col"><label>獲得チーム<select id="objective-team">${Object.entries(teamOptions()).map(([id,n])=>`<option value="${id}" ${id===objectiveTeam?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>種類<select id="objective-kind">${Object.entries(objects).map(([id,n])=>`<option value="${id}" ${id===objectiveKind?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="button-row"><button data-action="effect">演出をプレビュー</button><button data-action="record">取得を記録（下書き）</button><button data-action="stop">演出を終了</button></div><p class="hint">演出は6秒間。再生だけでは取得数を加算しません。本番反映時に演出が始まります。</p><ul class="events">${draft.events.map(e=>`<li><span>${esc(draft.teams[e.team].name)} · ${objects[e.kind]}</span><button data-action="delete-event" data-id="${esc(e.id)}">取消</button></li>`).join('')||'<li>取得記録なし</li>'}</ul></article>`;
  if(tab==='cover') html=`<article class="panel"><h2>中断画面</h2>${field('見出し','cover.title',draft.cover.title)}${field('補足','cover.subtitle',draft.cover.subtitle)}<p class="hint">プレビューで「中断」を選ぶと、画面全体を覆うふた絵を確認できます。</p></article>`;
  if(tab==='draft')html=renderDraftControls()+renderTournamentLogoControls();
@@ -236,6 +266,21 @@ function updateTeamTag(input){
 $('#editor').addEventListener('compositionend',e=>updateTeamTag(e.target));
 $('#editor').addEventListener('input',e=>{
  const input=e.target;
+ if(input.dataset.rosterIndex!==undefined){
+  const preset=TeamDisplay.findPreset(rosterTag);
+  const index=Number(input.dataset.rosterIndex);
+  const names=(draft.rosters??={})[preset.tag]??=[...preset.players];
+  names[index]=input.value;
+  for(const [teamId,team] of Object.entries(draft.teams)){
+   if(rosterPreset(team)!==preset)continue;
+   team.playerProfile?.slots.forEach((slot,player)=>{
+    if(slot===index)team.players[player].name=input.value;
+   });
+   $('#lineup-'+teamId).innerHTML=lineupFields(team,teamId);
+  }
+  changed();
+  return;
+ }
  if(input.dataset.teamTag&&!e.isComposing)updateTeamTag(input);
  const id=input.dataset.logoScale;
  if(!id)return;
@@ -248,12 +293,32 @@ $('#editor').addEventListener('input',e=>{
 });
 $('#editor').addEventListener('input',e=>{const path=e.target.dataset.path;if(!path)return;let v=e.target.type==='checkbox'?e.target.checked:e.target.value;if(e.target.type==='number'){if(!e.target.checkValidity())return;v=v===''&&!path.startsWith('intermission.')?null:Number(v);}if(path==='winner'&&v==='')v=null;assign(path,v);changed();});
 $('#editor').addEventListener('change',async e=>{
+ if(e.target.id==='roster-team'){
+  rosterTag=e.target.value;
+  render();
+  return;
+ }
+ const lineupTeam=e.target.dataset.lineupTeam;
+ if(lineupTeam){
+  const team=draft.teams[lineupTeam];
+  const preset=rosterPreset(team);
+  const player=Number(e.target.dataset.lineupSlot);
+  const profile=team.playerProfile??={tag:preset.tag,slots:Array(5).fill(null)};
+  const slot=e.target.value===''?null:Number(e.target.value);
+  if(slot!==null&&profile.slots.some((value,index)=>index!==player&&value===slot))return;
+  profile.slots[player]=slot;
+  team.players[player].name=slot===null?'':rosterNames(preset)[slot];
+  changed();
+  render();
+  $('#editor').querySelector(`[data-lineup-team="${lineupTeam}"][data-lineup-slot="${player}"]`)?.focus();
+  return;
+ }
  const teamId=e.target.dataset.teamPreset;
  if(teamId){
   const preset=TeamDisplay.findPreset(e.target.value);
   if(!preset)return;
   const team=draft.teams[teamId];
-  const sameTeam=TeamDisplay.findPreset(team.tag)===preset&&team.name===preset.name;
+  const sameTeam=TeamDisplay.findPreset(team.tag)===preset&&TeamDisplay.findPreset(team.name)===preset;
   const hasMatchData=team.kills!==null||team.gold!==null||team.bans.some(Boolean)||
    team.players.some(player=>player.champion||['kills','deaths','assists','damage'].some(key=>player[key]!==null))||
    draft.events.some(event=>event.team===teamId)||draft.winner===teamId;
@@ -263,7 +328,11 @@ $('#editor').addEventListener('change',async e=>{
   }
   if(team.logo!==preset.logo)delete team.logoScale;
   Object.assign(team,{name:preset.name,tag:preset.tag,logo:preset.logo});
-  if(!sameTeam)team.players.forEach((player,index)=>{player.name=preset.players[index];});
+  if(!sameTeam){
+   team.playerProfile={tag:preset.tag,slots:Array(5).fill(null)};
+   team.players.forEach(player=>{player.name='';});
+  }
+  rosterTag=preset.tag;
   changed();
   render();
   return;
@@ -303,6 +372,14 @@ $('#editor').addEventListener('change',async e=>{
  if(e.target.id==='import'){const f=e.target.files[0];if(!f)return;try{if(f.size>7000000)throw Error();const s=JSON.parse(await f.text());validateImport(s);if(!await confirmAction('現在の下書きを読み込んだデータで置き換えますか？'))return;draft=s;resetDraftControls();draftFreeEdit=!isLiveDraft();draft.effect=null;changed();render();message('プレビューへ読み込みました。本番は変更していません。');}catch{message('対応する保存JSONではありません。',true);}}
 });
 function validateImport(s){
+ const validName=value=>typeof value==='string'&&value.length<=100;
+ if(s?.rosters!==undefined&&(!s.rosters||Array.isArray(s.rosters)||typeof s.rosters!=='object'||
+    Object.entries(s.rosters).some(([tag,names])=>!TeamDisplay.validTag(tag)||!Array.isArray(names)||
+     names.length!==TeamDisplay.rosterSize||!names.every(validName))))throw Error();
+ for(const team of Object.values(s?.teams??{})){
+  const profile=team?.playerProfile;
+  if(profile!==undefined&&(!profile||!TeamDisplay.validTag(profile.tag)||!TeamDisplay.validSlots(profile.slots)))throw Error();
+ }
  if(s?.bgm!==undefined&&(!s.bgm||Array.isArray(s.bgm)||typeof s.bgm!=='object'||
     Object.entries(s.bgm).some(([scene,track])=>!Object.hasOwn(sceneLabels,scene)||!track||
      typeof track.name!=='string'||track.name.length>160||typeof track.file!=='string'||!bgmFilePattern.test(track.file))))throw Error();

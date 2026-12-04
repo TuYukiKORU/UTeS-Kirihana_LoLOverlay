@@ -45,6 +45,8 @@ BGM_FILE = re.compile(r'[a-f0-9]{64}\.(?:mp3|wav|ogg|m4a)')
 BGM_LIMIT = 100 * 1024 * 1024
 TEAM_PRESETS_DIR = ROOT / 'assets' / 'team-presets'
 TEAM_PRESET_LOGO = re.compile(r'/team-presets/([A-Za-z0-9]{1,5}\.png)')
+TEAM_PRESET_TAG = re.compile(r'[A-Za-z0-9]{1,5}')
+TEAM_ROSTER_SIZE = 8
 SCENES = ('game', 'draft', 'result', 'slide', 'waiting')
 
 
@@ -70,6 +72,11 @@ def initial_state():
                 cover={'visible': False, 'title': 'まもなく再開します', 'subtitle': 'PLEASE STAND BY'},
                 effect=None, sponsors=[], tournamentLogo='', damageLabel='総ダメージ（集計対象未設定）',
                 layout=copy.deepcopy(DEFAULT_LAYOUT))
+
+
+def valid_team_preset(tag):
+    return (isinstance(tag, str) and TEAM_PRESET_TAG.fullmatch(tag)
+            and (TEAM_PRESETS_DIR / f'{tag}.png').is_file())
 
 
 def validate(state):
@@ -128,9 +135,29 @@ def validate(state):
         for key,regions in profiles.items():
             string(key,60)
             validate_regions(regions)
+    rosters = state.get('rosters', {})
+    if not isinstance(rosters, dict):
+        raise ValueError('選手プロフィールが不正です')
+    for tag, roster in rosters.items():
+        if not valid_team_preset(tag) or not isinstance(roster, list) or len(roster) != TEAM_ROSTER_SIZE:
+            raise ValueError('選手プロフィールが不正です')
+        for name in roster:
+            string(name)
     if set(state['teams']) != {'a', 'b'}:
         raise ValueError('チーム設定が不正です')
     for team in state['teams'].values():
+        if 'playerProfile' in team:
+            profile = team['playerProfile']
+            if not isinstance(profile, dict) or not valid_team_preset(profile.get('tag')):
+                raise ValueError('選手プロフィールの割り当てが不正です')
+            slots = profile.get('slots')
+            if (not isinstance(slots, list) or len(slots) != 5
+                    or any(slot is not None and (type(slot) is not int or not 0 <= slot < TEAM_ROSTER_SIZE)
+                           for slot in slots)):
+                raise ValueError('選手プロフィールの割り当てが不正です')
+            assigned = [slot for slot in slots if slot is not None]
+            if len(set(assigned)) != len(assigned):
+                raise ValueError('同じ選手を複数の枠に割り当てることはできません')
         string(team['name'])
         string(team.get('tag', ''), 100)
         string(team['logo'], 3000000)
