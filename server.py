@@ -43,6 +43,8 @@ BGM_DIR = ROOT / 'data' / 'bgm'
 BGM_TYPES = {'.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4'}
 BGM_FILE = re.compile(r'[a-f0-9]{64}\.(?:mp3|wav|ogg|m4a)')
 BGM_LIMIT = 100 * 1024 * 1024
+TEAM_PRESETS_DIR = ROOT / 'assets' / 'team-presets'
+TEAM_PRESET_LOGO = re.compile(r'/team-presets/([A-Za-z0-9]{1,5}\.png)')
 SCENES = ('game', 'draft', 'result', 'slide', 'waiting')
 
 
@@ -135,7 +137,9 @@ def validate(state):
         scale = team.get('logoScale', 100)
         if type(scale) is not int or not 25 <= scale <= 200:
             raise ValueError('チームロゴの表示倍率は25〜200%で指定してください')
-        if team['logo'] and not team['logo'].startswith(IMAGE_DATA_PREFIXES):
+        preset_logo = TEAM_PRESET_LOGO.fullmatch(team['logo'])
+        if (team['logo'] and not team['logo'].startswith(IMAGE_DATA_PREFIXES)
+                and not (preset_logo and (TEAM_PRESETS_DIR / preset_logo[1]).is_file())):
             raise ValueError('ロゴはPNG・JPEG・WebPのみ対応しています')
         for key in ('kills', 'gold'):
             number(team[key])
@@ -282,6 +286,12 @@ def handler_for(store, demo_store=None):
             if not self.local_request():
                 return self.reply(403, {'error': '127.0.0.1から開いてください'})
             route = urlsplit(self.path).path
+            preset_logo = TEAM_PRESET_LOGO.fullmatch(route)
+            if preset_logo:
+                asset = TEAM_PRESETS_DIR / preset_logo[1]
+                if asset.is_file():
+                    return self.reply(200, asset.read_bytes(), 'image/png')
+                return self.reply(404, {'error': 'Not found'})
             if route.startswith('/bgm/'):
                 return self.send_bgm(route.removeprefix('/bgm/'))
             if route.startswith('/wait-assets/'):

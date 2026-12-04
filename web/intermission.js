@@ -22,6 +22,11 @@ const Intermission = (() => {
   return '<label>'+label+'<input type="number" data-path="intermission.'+key+'" min="0" max="'+max+'" step="1" value="'+value+'"></label>';
  }
 
+ function waitingTeamField(label,path,value){
+  return '<label>'+label+'<input data-path="'+path+'" list="waiting-team-presets" maxlength="100" value="'+
+   esc(value)+'" placeholder="登録チームを選択、または入力"></label>';
+ }
+
  function editor(scene, settings) {
   const path = 'intermission.';
   if(scene==='slide')return '<article class="panel"><h2>スライド</h2>'+
@@ -31,7 +36,7 @@ const Intermission = (() => {
    const prefix = path+'matches.'+index+'.';
    return '<fieldset><legend>試合 '+(index+1)+'</legend>'+
     '<label class="check"><input type="checkbox" data-path="'+prefix+'enabled" '+(row.enabled?'checked':'')+'>表示する</label>'+
-    '<div class="two-col">'+field('左チーム',prefix+'left',row.left)+field('右チーム',prefix+'right',row.right)+
+    '<div class="two-col">'+waitingTeamField('左チーム',prefix+'left',row.left)+waitingTeamField('右チーム',prefix+'right',row.right)+
     field('開始時刻（予定）',prefix+'time',row.time)+select('状況',prefix+'status',row.status,
      {upcoming:'予定','in-progress':'進行中',finished:'終了'})+
     field('シリーズスコア',prefix+'score',row.score)+field('ゲーム別スコア・補足',prefix+'details',row.details)+
@@ -46,7 +51,10 @@ const Intermission = (() => {
    '<button data-action="stop-wait-clock">カウントダウンを停止（下書き）</button></div>'+
    '<p class="hint">プレビューで開始したカウントダウンは、本番へ反映すると同じ終了時刻で表示します。'+
    '大会ロゴとチーム名が一致するチームのロゴは既存設定から使用します。</p></article>'+
-   '<article class="panel"><h2>対戦スケジュール</h2><div class="two-col">'+rows+'</div></article>';
+   '<article class="panel"><h2>対戦スケジュール</h2><datalist id="waiting-team-presets">'+
+   TeamDisplay.presets.map(team=>'<option value="'+esc(team.tag)+'" label="'+
+    esc([team.university,team.name].filter(Boolean).join(' '))+'"></option>').join('')+
+   '</datalist><div class="two-col">'+rows+'</div></article>';
  }
 
  function slideUrl(profile, interval) {
@@ -58,8 +66,12 @@ const Intermission = (() => {
  }
 
  function team(name, teams) {
-  const matched=Object.values(teams).find(entry=>name&&(entry.name===name||entry.tag===name));
-  return '<div class="waiting-team">'+(matched?.logo?logo(matched):'')+'<span>'+esc(name||'TBD')+'</span></div>';
+  const preset=TeamDisplay.findPreset(name);
+  const matched=Object.values(teams).find(entry=>name&&
+   (entry.name===name||entry.tag===name||(preset&&entry.tag===preset.tag)));
+  const profile=matched?.logo?matched:preset;
+  return '<div class="waiting-team">'+(profile?.logo?logo(profile):'')+
+   '<span>'+esc(preset?.tag||name||'TBD')+'</span></div>';
  }
 
  function renderSlide(container, url, title) {

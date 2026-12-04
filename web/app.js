@@ -83,6 +83,11 @@ function teamLogoFields(team,id){
   <button data-action="reset-logo-scale" data-team="${id}" ${team.logo?'':'disabled'}>100%に戻す</button>
  </div><p class="hint">PNG / JPEG / WebP・2MB以下。表示倍率は配信内のすべてのチームロゴ表示に適用されます。</p>`;
 }
+function teamPresetField(id){
+ return '<label>登録チームを呼び出す<select data-team-preset="'+id+'"><option value="">チームを選択</option>'+
+  TeamDisplay.presets.map(team=>'<option value="'+esc(team.tag)+'">'+
+   esc(team.tag+' — '+[team.university,team.name].filter(Boolean).join(' '))+'</option>').join('')+'</select></label>';
+}
 function select(label,path,value,options){return `<label>${label}<select data-path="${path}">${Object.entries(options).map(([k,v])=>`<option value="${k}" ${String(value??'')===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label>`;}
 function teamOptions(){return {a:draft.teams.a.name,b:draft.teams.b.name};}
 function renderTournamentLogoControls(){
@@ -208,8 +213,8 @@ function render(){if(!draft)return;
  let html='';
  if(tab==='bgm')html=renderBgmControls();
  if(tab==='slide'||tab==='waiting')html=Intermission.editor(tab,draft.intermission??Intermission.defaults());
- if(tab==='teams') html=`<div class="toolbar"><p>チームIDに選手・記録を保持します。サイド交換で記録は移動しません。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${field('チーム名',`teams.${id}.name`,t.name)}${teamLogoFields(t,id)}<div class="players">${t.players.map((p,i)=>field(`選手 ${i+1}`,`teams.${id}.players.${i}.name`,p.name)).join('')}</div>`);
- if(tab==='match') html=teamPanels((t,id)=>`${field('キル数',`teams.${id}.kills`,t.kills,'number')}${field('チーム合計ゴールド',`teams.${id}.gold`,t.gold,'number')}`)+`<article class="panel"><h2>オブジェクト獲得</h2><div class="two-col"><label>獲得チーム<select id="objective-team">${Object.entries(teamOptions()).map(([id,n])=>`<option value="${id}" ${id===objectiveTeam?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>種類<select id="objective-kind">${Object.entries(objects).map(([id,n])=>`<option value="${id}" ${id===objectiveKind?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="button-row"><button data-action="effect">演出をプレビュー</button><button data-action="record">取得を記録（下書き）</button><button data-action="stop">演出を終了</button></div><p class="hint">演出は6秒間。再生だけでは取得数を加算しません。本番反映時に演出が始まります。</p><ul class="events">${draft.events.map(e=>`<li><span>${esc(draft.teams[e.team].name)} · ${objects[e.kind]}</span><button data-action="delete-event" data-id="${esc(e.id)}">取消</button></li>`).join('')||'<li>取得記録なし</li>'}</ul></article>`;
+ if(tab==='teams') html=`<div class="toolbar"><p>登録チームを選ぶと、チーム名・略称・ロゴ・仮の選手名が入ります。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${teamPresetField(id)}${field('チーム名',`teams.${id}.name`,t.name)}${teamLogoFields(t,id)}<div class="players">${t.players.map((p,i)=>field(`選手 ${i+1}`,`teams.${id}.players.${i}.name`,p.name)).join('')}</div>`);
+ if(tab==='match') html=teamPanels((t,id)=>`${teamPresetField(id)}${field('キル数',`teams.${id}.kills`,t.kills,'number')}${field('チーム合計ゴールド',`teams.${id}.gold`,t.gold,'number')}`)+`<article class="panel"><h2>オブジェクト獲得</h2><div class="two-col"><label>獲得チーム<select id="objective-team">${Object.entries(teamOptions()).map(([id,n])=>`<option value="${id}" ${id===objectiveTeam?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>種類<select id="objective-kind">${Object.entries(objects).map(([id,n])=>`<option value="${id}" ${id===objectiveKind?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="button-row"><button data-action="effect">演出をプレビュー</button><button data-action="record">取得を記録（下書き）</button><button data-action="stop">演出を終了</button></div><p class="hint">演出は6秒間。再生だけでは取得数を加算しません。本番反映時に演出が始まります。</p><ul class="events">${draft.events.map(e=>`<li><span>${esc(draft.teams[e.team].name)} · ${objects[e.kind]}</span><button data-action="delete-event" data-id="${esc(e.id)}">取消</button></li>`).join('')||'<li>取得記録なし</li>'}</ul></article>`;
  if(tab==='cover') html=`<article class="panel"><h2>中断画面</h2>${field('見出し','cover.title',draft.cover.title)}${field('補足','cover.subtitle',draft.cover.subtitle)}<p class="hint">プレビューで「中断」を選ぶと、画面全体を覆うふた絵を確認できます。</p></article>`;
  if(tab==='draft')html=renderDraftControls()+renderTournamentLogoControls();
  if(tab==='result')html=`<article class="panel"><h2>試合結果</h2><div class="two-col">${select('勝利チーム','winner',draft.winner,{'':'未確定',...teamOptions()})}${field('試合時間（分:秒）','gameTime',draft.gameTime)}${field('大会名','tournamentName',draft.tournamentName??'Komaba CUP')}${field('ダメージの集計対象','damageLabel',draft.damageLabel)}</div><p class="hint">試合時間は 40:12 の形式で入力してください。未確認の値は空欄にしてください。</p></article>`+teamPanels((t,id)=>t.players.map((p,i)=>`<div class="stats-row"><h3>${esc(p.name)} <small>${esc(Champions.find(p.champion)?.name||p.champion)}</small></h3><div class="stat-inputs">${[['K','kills'],['D','deaths'],['A','assists'],['総ダメージ','damage']].map(([label,key])=>field(label,`teams.${id}.players.${i}.${key}`,p[key],'number')).join('')}</div></div>`).join(''));
@@ -243,6 +248,26 @@ $('#editor').addEventListener('input',e=>{
 });
 $('#editor').addEventListener('input',e=>{const path=e.target.dataset.path;if(!path)return;let v=e.target.type==='checkbox'?e.target.checked:e.target.value;if(e.target.type==='number'){if(!e.target.checkValidity())return;v=v===''&&!path.startsWith('intermission.')?null:Number(v);}if(path==='winner'&&v==='')v=null;assign(path,v);changed();});
 $('#editor').addEventListener('change',async e=>{
+ const teamId=e.target.dataset.teamPreset;
+ if(teamId){
+  const preset=TeamDisplay.findPreset(e.target.value);
+  if(!preset)return;
+  const team=draft.teams[teamId];
+  const sameTeam=TeamDisplay.findPreset(team.tag)===preset&&team.name===preset.name;
+  const hasMatchData=team.kills!==null||team.gold!==null||team.bans.some(Boolean)||
+   team.players.some(player=>player.champion||['kills','deaths','assists','damage'].some(key=>player[key]!==null))||
+   draft.events.some(event=>event.team===teamId)||draft.winner===teamId;
+  if(!sameTeam&&hasMatchData&&!await confirmAction('この枠には試合データがあります。記録を残したまま登録チームに切り替えますか？')){
+   e.target.value='';
+   return;
+  }
+  if(team.logo!==preset.logo)delete team.logoScale;
+  Object.assign(team,{name:preset.name,tag:preset.tag,logo:preset.logo});
+  if(!sameTeam)team.players.forEach((player,index)=>{player.name=preset.players[index];});
+  changed();
+  render();
+  return;
+ }
  if(e.target.id==='bgm-scene'){
   bgmPreview.stop();
   bgmScene=e.target.value;
@@ -290,7 +315,7 @@ function validateImport(s){
   (s.draftFlow.step!==20||!Number.isInteger(s.draftFlow.completedAt)||s.draftFlow.completedAt<0||s.draftFlow.completedAt>1e15))throw Error();
  if(!s||s.schema!==1||!['game','draft','result','slide','waiting'].includes(s.scene)||typeof s.matchId!=='string'||typeof s.damageLabel!=='string'||!s.sides||Object.keys(s.sides).sort().join()!=='blue,red'||Object.values(s.sides).sort().join()!=='a,b'||![null,'a','b'].includes(s.winner)||!s.cover||typeof s.cover.visible!=='boolean'||typeof s.cover.title!=='string'||typeof s.cover.subtitle!=='string'||!Array.isArray(s.events)||s.events.length>1000)throw Error();
  const str=v=>typeof v==='string'&&v.length<=100;const num=v=>v===null||(Number.isInteger(v)&&v>=0&&v<=100000000);
- for(const id of ['a','b']){const t=s.teams?.[id];if(!t||!str(t.name)||(t.logoScale!==undefined&&!TeamDisplay.validLogoScale(t.logoScale))||(t.tag!==undefined&&!str(t.tag))||typeof t.logo!=='string'||t.logo.length>3000000||(t.logo&&!/^data:image\/(png|jpeg|webp);base64,/.test(t.logo))||!num(t.kills)||!num(t.gold)||!Array.isArray(t.players)||t.players.length!==5||!Array.isArray(t.bans)||t.bans.length!==5||!t.bans.every(str))throw Error();for(const p of t.players)if(!str(p.name)||!str(p.champion)||!['kills','deaths','assists','damage'].every(k=>num(p[k])))throw Error();}
+ for(const id of ['a','b']){const t=s.teams?.[id];if(!t||!str(t.name)||(t.logoScale!==undefined&&!TeamDisplay.validLogoScale(t.logoScale))||(t.tag!==undefined&&!str(t.tag))||typeof t.logo!=='string'||t.logo.length>3000000||(t.logo&&!/^data:image\/(png|jpeg|webp);base64,/.test(t.logo)&&!TeamDisplay.presets.some(team=>team.logo===t.logo))||!num(t.kills)||!num(t.gold)||!Array.isArray(t.players)||t.players.length!==5||!Array.isArray(t.bans)||t.bans.length!==5||!t.bans.every(str))throw Error();for(const p of t.players)if(!str(p.name)||!str(p.champion)||!['kills','deaths','assists','damage'].every(k=>num(p[k])))throw Error();}
  if(s.tournamentName!==undefined&&!str(s.tournamentName))throw Error();
  const tournamentLogo=s.tournamentLogo;
  if(tournamentLogo!==undefined&&(typeof tournamentLogo!=='string'||tournamentLogo.length>tournamentLogoDataLimit||
