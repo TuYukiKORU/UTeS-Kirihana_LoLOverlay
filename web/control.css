@@ -50,17 +50,17 @@
 }
 .result-csv-dialog .csv-team { min-width: 0; }
 .result-csv-dialog .csv-team h3 { margin-bottom: 4px; }
-.result-csv-dialog .csv-player {
- display: grid;
- grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
- align-items: center;
- gap: 10px;
- border-top: 1px solid #344154;
- padding: 8px 0;
- overflow-wrap: anywhere;
+.result-csv-dialog .csv-assigned { flex-basis: 100%; color: #b4c3d4; overflow-wrap: anywhere; }
+.result-csv-dialog .csv-picker {
+ margin-top: 16px;
+ padding: 12px;
+ border: 1px solid #394b65;
+ border-radius: 8px;
+ background: #101925;
 }
-.result-csv-dialog .csv-player small { display: block; color: #a4b3c6; }
-.result-csv-dialog .csv-player select { margin: 0; }
+.result-csv-dialog .csv-picker h3 { margin: 0; overflow-wrap: anywhere; }
+.result-csv-dialog .draft-champion-grid { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); }
+.result-csv-dialog .draft-champion-grid button { overflow-wrap: anywhere; }
 .control-editor .logo-upload { flex-wrap: wrap; gap: 8px; }
 .control-editor .logo-upload label { flex-basis: 100%; }
 .logo-upload .team-logo { width: 60px; height: 60px; flex: none; }

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {parse, suggestSlots, apply, readFile} = require('../web/result-csv.js');
+const {parse, suggestSlots, assignSlot, apply, readFile} = require('../web/result-csv.js');
 
 const header = ['試合日', 'チーム', '勝敗', '画面内行', '表示名', 'K', 'D', 'A', 'ゴールド', '対チャンピオン与ダメージ合計'];
 const rows = [1, 2].flatMap(team => Array.from({length: 5}, (_, i) =>
@@ -51,6 +51,26 @@ test('suggests unique matching names, defaults only for unconfigured slots', () 
  ];
  assert.deepEqual(suggestSlots(teams[1], roster), [1, 0, null, 3, null]);
  assert.deepEqual(suggestSlots(teams[1], unsetRoster()), slotsInOrder);
+});
+
+test('reads optional champion names for manual comparison', () => {
+ const sample = rows.map((row, i) => [...row, i === 0 ? 'Warwick' : '']);
+ const withChampion = parse(csv(sample, [...header, 'チャンピオン']));
+ assert.equal(withChampion.teams[1][0].champion, 'Warwick');
+ assert.equal(withChampion.teams[2][0].champion, '');
+ assert.equal(parse(csv()).teams[1][0].champion, '');
+});
+
+test('manual assignment swaps, moves, and clears rows without duplicates', () => {
+ const slots = [1, 0, null, 3, 4];
+ assignSlot(slots, 0, 0);
+ assert.deepEqual(slots, [0, 1, null, 3, 4]);
+ assignSlot(slots, 2, 0);
+ assert.deepEqual(slots, [2, 1, null, 3, 4]);
+ assignSlot(slots, 1, 2);
+ assert.deepEqual(slots, [2, null, 1, 3, 4]);
+ assignSlot(slots, 2, null);
+ assert.deepEqual(slots, [null, null, 1, 3, 4]);
 });
 
 test('updates only assigned results and preserves blanks and existing configuration', () => {
