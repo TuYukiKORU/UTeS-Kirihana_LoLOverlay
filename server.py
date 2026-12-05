@@ -415,6 +415,7 @@ def handler_for(store, demo_store=None):
                      '/vs-mark.svg': ('vs-mark.svg', 'image/svg+xml'),
                      '/vs-mark-stroke.svg': ('vs-mark-stroke.svg', 'image/svg+xml'),
                      '/draft-control.js': ('draft-control.js', 'text/javascript; charset=utf-8'),
+                     '/result-csv.js': ('result-csv.js', 'text/javascript; charset=utf-8'),
                      '/demo': ('demo.html', 'text/html; charset=utf-8'),
                      '/demo.js': ('demo.js', 'text/javascript; charset=utf-8'),
                      '/demo.css': ('demo.css', 'text/css; charset=utf-8'),

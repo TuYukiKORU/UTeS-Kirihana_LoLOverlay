@@ -42,6 +42,25 @@
 .control-editor .two-col { gap: 12px; }
 .control-editor .players { grid-template-columns: 1fr; }
 .control-editor .stats-row .stat-inputs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.result-csv-dialog {
+ width: min(860px, calc(100% - 24px));
+ max-width: none;
+ max-height: calc(100% - 24px);
+ overflow: auto;
+}
+.result-csv-dialog .csv-team { min-width: 0; }
+.result-csv-dialog .csv-team h3 { margin-bottom: 4px; }
+.result-csv-dialog .csv-player {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+ align-items: center;
+ gap: 10px;
+ border-top: 1px solid #344154;
+ padding: 8px 0;
+ overflow-wrap: anywhere;
+}
+.result-csv-dialog .csv-player small { display: block; color: #a4b3c6; }
+.result-csv-dialog .csv-player select { margin: 0; }
 .control-editor .logo-upload { flex-wrap: wrap; gap: 8px; }
 .control-editor .logo-upload label { flex-basis: 100%; }
 .logo-upload .team-logo { width: 60px; height: 60px; flex: none; }
