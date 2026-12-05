@@ -45,9 +45,6 @@ function showBroadcastStatus(){
  const outdated=draft&&output&&output.revision!==revision;
  badge.textContent=dirty?'未反映の変更あり':outdated?'再読込が必要':draft?'変更なし':output?'読み込み中…':'未接続';
  badge.classList.toggle('pending',Boolean(dirty||outdated));
- const settingsOnly=draft&&(isLiveDraft()||(tab==='draft'&&!draftFreeEdit));
- const labelText=settingsOnly?(demoMode?'設定を試験表示へ反映':'設定を本番へ反映'):(demoMode?'試験表示へ反映':'本番へ反映');
- if($('#publish').textContent!==labelText)$('#publish').textContent=labelText;
 }
 function showScenePicker(){
  for(const button of document.querySelectorAll('#scene-picker button')){
@@ -102,20 +99,86 @@ function lineupFields(team,id){
  const preset=rosterPreset(team);
  const slots=team.playerProfile?.slots??Array(5).fill(null);
  const entries=preset?rosterEntries(preset):[];
- return team.players.map((player,index)=>{
+ const group=`lineup-${id}`;
+ const rows=team.players.map((player,index)=>{
   const assigned=slots[index];
   const manualSelected=assigned===null&&player.manualName;
   const currentName=assigned===null&&!manualSelected&&player.name!==`Player ${index+1}`?player.name:'';
-  const controls=`<label>選手 ${index+1}<select data-lineup-team="${id}" data-lineup-slot="${index}">
+  const shownName=player.name&&player.name!==`Player ${index+1}`?player.name:'';
+  const riotId=assigned!==null?entries[assigned]?.riotId:'';
+  const controls=`<label class="lineup-select">割り当て<select data-lineup-team="${id}" data-lineup-slot="${index}">
    <option value="">${currentName?'現在の表示名 — '+esc(currentName):'未割り当て'}</option>
    <option value="manual" ${manualSelected?'selected':''}>直接入力</option>
    ${entries.map(({name,riotId},slot)=>`<option value="${slot}" ${slot===assigned?'selected':''}
     ${(!name.trim()||slots.includes(slot))&&slot!==assigned?'disabled':''}>${esc(name||'（未登録）')}${riotId?' — '+esc(riotId):''}</option>`).join('')}
    </select></label>`;
   const manual=manualSelected?field('表示する選手名',`teams.${id}.players.${index}.name`,player.name):'';
-  return `<div>${controls}${manual}</div>`;
+  return `<div class="lineup-row" data-drop-group="${group}" data-lineup-row="${index}">
+   <span class="role-badge">${TeamDisplay.roles[index]}</span>
+   <button type="button" class="lineup-chip${shownName?'':' empty'}" data-drag-group="${group}" data-drag-handle aria-pressed="false"
+    title="ドラッグで別のロールと入れ替え（クリックして入れ替え先をクリックでも可）" aria-label="${TeamDisplay.roles[index]}の選手 ${esc(shownName||'未割り当て')}を移動">
+    <span class="drag-grip" aria-hidden="true">⠿</span><strong>${esc(shownName||'未割り当て')}</strong>${riotId?`<small>${esc(riotId)}</small>`:''}
+   </button>
+   ${controls}${manual}
+  </div>`;
  }).join('');
+ const bench=entries.map((entry,slot)=>({...entry,slot})).filter(entry=>entry.name.trim()&&!slots.includes(entry.slot));
+ const benchZone=preset?`<div class="lineup-bench" data-drop-group="${group}" data-lineup-bench>
+  <span class="lineup-bench-label">控え</span>
+  ${bench.map(({name,riotId,slot})=>`<button type="button" class="lineup-chip" data-drag-group="${group}" data-drag-handle data-roster-slot="${slot}" aria-pressed="false"
+   title="ロールの枠へドラッグして割り当て" aria-label="控えの${esc(name)}を移動"><span class="drag-grip" aria-hidden="true">⠿</span><strong>${esc(name)}</strong>${riotId?`<small>${esc(riotId)}</small>`:''}</button>`).join('')||'<span class="hint">控えの選手はいません</span>'}
+ </div>`:'';
+ return `${rows}${benchZone}`;
 }
+// Roles (= pick slots) are fixed; only the player in each slot moves. Champions and stats stay on the role.
+function swapLineup(teamId,a,b){
+ const team=draft.teams[teamId], players=team.players;
+ for(const key of ['name','manualName']){
+  const [x,y]=[players[a][key],players[b][key]];
+  if(y===undefined)delete players[a][key];else players[a][key]=y;
+  if(x===undefined)delete players[b][key];else players[b][key]=x;
+ }
+ const slots=team.playerProfile?.slots;
+ if(slots)[slots[a],slots[b]]=[slots[b],slots[a]];
+}
+function assignLineup(teamId,index,rosterSlot){
+ const team=draft.teams[teamId], preset=rosterPreset(team), player=team.players[index];
+ if(rosterSlot===null){
+  if(team.playerProfile)team.playerProfile.slots[index]=null;
+  player.name='';
+ }else{
+  if(!preset)return;
+  const profile=team.playerProfile??={tag:preset.tag,slots:Array(5).fill(null)};
+  if(profile.slots.includes(rosterSlot))return;
+  profile.slots[index]=rosterSlot;
+  player.name=rosterEntries(preset)[rosterSlot].name;
+ }
+ delete player.manualName;
+}
+DragSwap.init($('#editor'));
+DragSwap.on('lineup-',(source,target)=>{
+ if(busy||!draft)return;
+ const teamId=source.dataset.dragGroup.slice('lineup-'.length);
+ const from=source.closest('[data-lineup-row]'), to=target.dataset.lineupRow;
+ const chipAt=index=>$(`#lineup-${teamId} [data-lineup-row="${index}"] .lineup-chip`);
+ if(from&&to!==undefined){
+  const a=Number(from.dataset.lineupRow), b=Number(to);
+  const rects=[a,b].map(index=>chipAt(index).getBoundingClientRect());
+  swapLineup(teamId,a,b);
+  changed();
+  render();
+  DragSwap.animateFrom(chipAt(a),rects[1]);
+  DragSwap.animateFrom(chipAt(b),rects[0]);
+  chipAt(b)?.focus({preventScroll:true});
+  return;
+ }
+ if(from&&target.hasAttribute('data-lineup-bench'))assignLineup(teamId,Number(from.dataset.lineupRow),null);
+ else if(source.dataset.rosterSlot!==undefined&&to!==undefined)assignLineup(teamId,Number(to),Number(source.dataset.rosterSlot));
+ else return;
+ changed();
+ render();
+ if(to!==undefined)chipAt(to)?.focus({preventScroll:true});
+});
 function rosterEditor(){
  const preset=TeamDisplay.findPreset(rosterTag);
  const entries=rosterEntries(preset);
@@ -253,7 +316,7 @@ function render(){if(!draft)return;
  if(tab==='bgm')html=renderBgmControls();
  if(tab==='slide'||tab==='waiting')html=Intermission.editor(tab,draft.intermission??Intermission.defaults());
  if(tab==='teams') html=`<article class="panel"><h2>VS画面</h2><div class="two-col">${field('DAYNAME','dayName',draft.dayName)}${field('MATCHNAME','matchName',draft.matchName)}</div></article>
- <div class="toolbar"><p>登録チームを選び、選手プロフィールから対戦に出る選手を割り当てます。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${teamPresetField(id)}${field('チーム名',`teams.${id}.name`,t.name)}${teamLogoFields(t,id)}<div class="players" id="lineup-${id}">${lineupFields(t,id)}</div>`)+rosterEditor();
+ <div class="toolbar"><p>ロール（TOP〜SUP）は固定で、PICK順もこの順番です。選手カード（⠿）をドラッグすると選手が入れ替わり、控えの選手は枠へドラッグして割り当てます。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${teamPresetField(id)}${field('チーム名',`teams.${id}.name`,t.name)}${teamLogoFields(t,id)}<div class="players" id="lineup-${id}">${lineupFields(t,id)}</div>`)+rosterEditor();
  if(tab==='match') html=teamPanels((t,id)=>`${teamPresetField(id)}${field('キル数',`teams.${id}.kills`,t.kills,'number')}${field('チーム合計ゴールド',`teams.${id}.gold`,t.gold,'number')}`)+`<article class="panel"><h2>オブジェクト獲得</h2><div class="two-col"><label>獲得チーム<select id="objective-team">${Object.entries(teamOptions()).map(([id,n])=>`<option value="${id}" ${id===objectiveTeam?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>種類<select id="objective-kind">${Object.entries(objects).map(([id,n])=>`<option value="${id}" ${id===objectiveKind?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="button-row"><button data-action="effect">演出をプレビュー</button><button data-action="record">取得を記録（下書き）</button><button data-action="stop">演出を終了</button></div><p class="hint">演出は6秒間。再生だけでは取得数を加算しません。本番反映時に演出が始まります。</p><ul class="events">${draft.events.map(e=>`<li><span>${esc(draft.teams[e.team].name)} · ${objects[e.kind]}</span><button data-action="delete-event" data-id="${esc(e.id)}">取消</button></li>`).join('')||'<li>取得記録なし</li>'}</ul></article>`;
  if(tab==='cover') html=`<article class="panel"><h2>中断画面</h2>${field('見出し','cover.title',draft.cover.title)}${field('補足','cover.subtitle',draft.cover.subtitle)}<p class="hint">プレビューで「中断」を選ぶと、画面全体を覆うふた絵を確認できます。</p></article>`;
  if(tab==='draft')html=renderDraftControls()+renderTournamentLogoControls();
@@ -425,7 +488,7 @@ $('#editor').addEventListener('change',async e=>{
  }
  const id=e.target.dataset.logo;
  if(id){const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>2000000){message('PNG / JPEG / WebP、2MB以下の画像を選んでください。',true);return;}try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=reject;reader.readAsDataURL(f);});const img=new Image();img.src=data;await img.decode();const team=draft.teams[id];if(team.logo!==data)delete team.logoScale;team.logo=data;changed();render();}catch{message('画像を読み込めませんでした。',true);}}
- if(e.target.id==='import'){const f=e.target.files[0];if(!f)return;try{if(f.size>7000000)throw Error();const s=JSON.parse(await f.text());validateImport(s);if(!await confirmAction('現在の下書きを読み込んだデータで置き換えますか？'))return;draft=s;resetDraftControls();draftFreeEdit=!isLiveDraft();draft.effect=null;changed();render();message('プレビューへ読み込みました。本番は変更していません。');}catch{message('対応する保存JSONではありません。',true);}}
+ if(e.target.id==='import'){const f=e.target.files[0];if(!f)return;try{if(f.size>7000000)throw Error();const s=JSON.parse(await f.text());validateImport(s);if(!await confirmAction('現在の下書きを読み込んだデータで置き換えますか？'))return;draft=s;resetDraftControls();draft.effect=null;changed();render();message('プレビューへ読み込みました。本番は変更していません。');}catch{message('対応する保存JSONではありません。',true);}}
 });
 function validateImport(s){
  const validName=value=>typeof value==='string'&&value.length<=100;
@@ -446,6 +509,22 @@ function validateImport(s){
     s.sponsors.some(image=>typeof image!=='string'||!/^data:image\/(png|jpeg|webp);base64,/.test(image))||
     s.sponsors.reduce((total,image)=>total+image.length,0)>sponsorDataLimit))throw Error();
  if(s?.draftFlow&&(!Number.isInteger(s.draftFlow.step)||s.draftFlow.step<0||s.draftFlow.step>20||typeof s.draftFlow.enabled!=='boolean'||!['blue','red'].includes(s.draftFlow.firstSide??'blue')||(s.draftFlow.last!=null&&(!Number.isInteger(s.draftFlow.last)||s.draftFlow.last<0||s.draftFlow.last>=s.draftFlow.step))))throw Error();
+ if(s?.draftFlow?.pickOrder!==undefined){
+  const order=s.draftFlow.pickOrder;
+  if(!order||typeof order!=='object'||Array.isArray(order)||
+     Object.entries(order).some(([team,slots])=>!['a','b'].includes(team)||!Array.isArray(slots)||
+      slots.length!==5||![0,1,2,3,4].every(slot=>slots.includes(slot))))throw Error();
+ }
+ if(s?.draftFlow?.roleDraft!==undefined){
+  const teams=s.draftFlow.roleDraft;
+  if(!draftTurnsComplete(s)||!teams||Object.keys(teams).sort().join()!=='a,b')throw Error();
+  for(const {picks,assigned} of Object.values(teams)){
+   if(!Array.isArray(picks)||picks.length!==5||!picks.every(pick=>typeof pick==='string'&&pick.length<=100)||
+      !Array.isArray(assigned)||assigned.length!==5)throw Error();
+   const used=assigned.filter(slot=>slot!==null);
+   if(new Set(used).size!==used.length||!used.every(slot=>Number.isInteger(slot)&&picks[slot]))throw Error();
+  }
+ }
  if(s?.draftFlow?.completedAt!==undefined&&
   (s.draftFlow.step!==20||!Number.isInteger(s.draftFlow.completedAt)||s.draftFlow.completedAt<0||s.draftFlow.completedAt>1e15))throw Error();
  if(!s||s.schema!==1||typeof s.scene!=='string'||!Object.hasOwn(sceneLabels,s.scene)||s.scene==='cover'||typeof s.matchId!=='string'||typeof s.damageLabel!=='string'||!s.sides||Object.keys(s.sides).sort().join()!=='blue,red'||Object.values(s.sides).sort().join()!=='a,b'||![null,'a','b'].includes(s.winner)||!s.cover||typeof s.cover.visible!=='boolean'||typeof s.cover.title!=='string'||typeof s.cover.subtitle!=='string'||!Array.isArray(s.events)||s.events.length>1000)throw Error();
@@ -468,7 +547,13 @@ $('#editor').addEventListener('click',async e=>{const b=e.target.closest('button
  if(action==='stop-bgm'){bgmPreview.stop();return;}
  if(action==='export'){const url=URL.createObjectURL(new Blob([JSON.stringify(draft,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=`lol-overlay-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);return;}
  if(action==='reload'){if(await confirmAction('未反映の編集を破棄して、本番から読み直しますか？'))load();return;}
- if(action==='swap')[draft.sides.blue,draft.sides.red]=[draft.sides.red,draft.sides.blue];
+ if(action==='swap'){
+  [draft.sides.blue,draft.sides.red]=[draft.sides.red,draft.sides.blue];
+  if(draft.draftFlow?.enabled){
+   draft.draftFlow.firstSide=draft.draftFlow.firstSide==='red'?'blue':'red';
+   if(draftFirstSide)draftFirstSide=draftFirstSide==='red'?'blue':'red';
+  }
+ }
  if(action==='start-wait-clock'||action==='stop-wait-clock'){
   const settings=draft.intermission??=Intermission.defaults();
   settings.endsAt=action==='start-wait-clock'&&settings.duration?Date.now()+settings.duration*1000:0;
@@ -577,25 +662,26 @@ $('#publish').addEventListener('click',async()=>{
  const localDraft=draft;
  const snapshot=JSON.stringify(localDraft);
  const sent=structuredClone(draft);
- const settingsOnly=restrictSettingsPublish(sent);
- const sideDeferred=sent.sides.blue!==localDraft.sides.blue;
+ if(sent.draftFlow){delete sent.draftFlow.roleDraft;delete sent.draftFlow.pickOrder;}
+ const pendingSlots=unpublishedDraftSlots(sent);
+ for(const slot of pendingSlots)Champions.set(sent,slot,'');
+ if(sent.draftFlow?.enabled&&sent.draftFlow.step===Champions.steps.length&&sent.draftFlow.completedAt===undefined){
+  sent.draftFlow.completedAt=Date.now();
+ }
  if(sent.effect&&sent.effect.id!==live.effect?.id)sent.effect.until=Date.now()+6000;
  try{
   await publishState(sent);
   bgmPreview.stop();
   if(draft===localDraft&&JSON.stringify(draft)===snapshot){
    draft=structuredClone(live);
-   if(settingsOnly){
-    copyDraftChoices(draft,localDraft);
-    draft.sides={...localDraft.sides};
-   }
-   dirty=settingsOnly&&hasUnpublishedDraft();
+   draft.effect=null;
+   for(const slot of pendingSlots)Champions.set(draft,slot,Champions.get(localDraft,slot));
+   dirty=hasUnpublishedDraft();
    showScenePicker();
    preview();
    if(tab==='draft')render();
   }
-  message(sideDeferred?'設定を反映しました。サイド変更は進行中のため下書きに残しました。':
-   settingsOnly&&dirty?'設定を反映しました。BAN / PICKの候補は下書きに残っています。':'本番へ反映し、このPCに保存しました。');
+  message(demoMode?'試験表示へ反映しました。':'本番へ反映し、このPCに保存しました。');
  }catch(error){message(error.message||'反映できませんでした。',true);}
  finally{
   showBroadcastStatus();
@@ -604,7 +690,7 @@ $('#publish').addEventListener('click',async()=>{
  }
 });
 if(demoMode){document.body.classList.add('test-mode');document.title='LoL Overlay · 試験操作';$('#publish').textContent='試験表示へ反映';$('#mode-banner').hidden=false;$('#reset-demo').hidden=false;$('#output-link').href='/overlay?demo=1';$('#output-link').textContent='試験表示 ↗';}
-$('#reset-demo').addEventListener('click',async()=>{if(!await confirmAction('試験用の下書きを初期サンプルに戻しますか？'))return;try{const r=await fetch('/demo/sample');if(!r.ok)throw Error();draft=await r.json();resetDraftControls();draftFreeEdit=!isLiveDraft();changed();render();message('試験サンプルを読み込みました。試験表示へ反映すると保存されます。');}catch{message('サンプルを読み込めません。',true);}});
+$('#reset-demo').addEventListener('click',async()=>{if(!await confirmAction('試験用の下書きを初期サンプルに戻しますか？'))return;try{const r=await fetch('/demo/sample');if(!r.ok)throw Error();draft=await r.json();resetDraftControls();changed();render();message('試験サンプルを読み込みました。試験表示へ反映すると保存されます。');}catch{message('サンプルを読み込めません。',true);}});
 addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
 addEventListener('DOMContentLoaded',()=>{
  setTab(tab);

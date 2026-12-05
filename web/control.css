@@ -172,6 +172,7 @@ details.draft-setup label { margin: 10px 0; }
 .draft-timeline-choice { display: inline-flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
 .draft-timeline-choice img { width: 22px; height: 22px; border-radius: 3px; }
 .draft-timeline small { margin-inline-start: auto; }
+.draft-timeline .draft-timeline-label strong { margin-inline-start: 6px; color: #e8ecf4; font-weight: 400; }
 .draft-rosters .draft-phases button { min-height: 56px; }
 .draft-rosters .draft-timeline-label {
   flex: 1 1 100px;
@@ -180,9 +181,135 @@ details.draft-setup label { margin: 10px 0; }
   color: #b4c3d4;
   font-size: 11px;
 }
-.draft-rosters .draft-timeline-label strong { display: block; margin-top: 2px; color: #e8ecf4; font-size: 13px; }
+.draft-rosters .draft-timeline-label strong { display: block; margin: 2px 0 0; color: #e8ecf4; font-size: 13px; }
 .draft-rosters .draft-timeline-choice { flex: 1 1 98px; }
 .draft-rosters .draft-timeline-choice img { width: 30px; height: 30px; }
+
+.role-badge {
+  display: inline-grid;
+  place-items: center;
+  min-width: 38px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: #2c3a4c;
+  color: #c7f16b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .04em;
+}
+.drag-grip { color: #8ea1b8; font-size: 16px; line-height: 1; }
+.lineup-chip, .pick-card-player {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 6px 10px;
+  border: 1px solid #475970;
+  border-radius: 6px;
+  background: #253241;
+  text-align: left;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.lineup-chip strong, .pick-card-player strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #eef4fc; }
+.lineup-chip small { color: #9fb0c4; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lineup-chip.empty strong { color: #8ea1b8; font-weight: 400; }
+.lineup-chip:hover, .pick-card-player:hover { border-color: #7f97b4; }
+
+.lineup-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px;
+  border: 1px solid #2c394b;
+  border-radius: 8px;
+  background: #17212d;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+.lineup-row > label { grid-column: 1 / -1; }
+.lineup-select { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; font-size: 12px; color: #b4c3d4; }
+.lineup-select select { min-height: 32px; padding-block: 4px; font-size: 12px; }
+.lineup-bench {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-height: 52px;
+  padding: 8px;
+  border: 1px dashed #475970;
+  border-radius: 8px;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+.lineup-bench-label { color: #b4c3d4; font-size: 12px; margin-inline-end: 4px; }
+.lineup-bench .hint { margin: 0; }
+.lineup-bench .lineup-chip { flex-direction: row; max-width: 100%; }
+
+.draft-pick-order .draft-phases ol { gap: 6px; }
+.pick-card {
+  --team-color: #52c7ed;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: stretch;
+  gap: 4px 6px;
+  padding: 5px 6px 6px;
+  border-inline-start: 3px solid var(--team-color);
+  border-radius: 6px;
+  background: #17212d;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+.pick-card[data-side="red"] { --team-color: #f37d91; }
+.pick-card[data-current] { background: #1f2e25; }
+.pick-card-turn { grid-column: 1 / -1; display: flex; gap: 8px; align-items: baseline; color: var(--team-color); font-size: 12px; font-weight: 700; }
+.pick-card-turn small { color: #9fb0c4; font-weight: 400; font-size: 11px; }
+.pick-card-player { padding-inline: 6px; gap: 6px; }
+.pick-card-player .role-badge { min-width: 32px; padding-inline: 4px; }
+.draft-phases .pick-card-champion {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 8px;
+  min-height: 46px;
+  padding: 4px 8px;
+  border-inline-start-width: 1px;
+}
+.pick-card-champion img, .pick-card-empty {
+  grid-row: span 2;
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+}
+.pick-card-empty { display: grid; place-items: center; border: 1px dashed #5a6c84; color: #7f91a8; }
+.pick-card-champion strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-card-champion small { color: #b4c3d4; font-size: 11px; margin: 0; }
+
+.drag-target { outline-color: #a9dd6e !important; background: #24352e !important; }
+.drag-source { opacity: .4; }
+.drag-picked { outline: 2px dashed #a9dd6e; outline-offset: 1px; }
+.drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  margin: 0;
+  pointer-events: none;
+  box-sizing: border-box;
+  border-color: #a9dd6e;
+  box-shadow: 0 12px 24px #0009;
+  cursor: grabbing;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lineup-row, .pick-card, .lineup-bench { transition: background-color 100ms, outline-color 100ms; }
+  .drag-ghost { animation: drag-grab 120ms ease-out; }
+  @keyframes drag-grab { from { opacity: .65; box-shadow: none; } }
+}
+@media (max-width: 560px) {
+  .pick-card { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (max-width: 450px) {
   .draft-phases { grid-template-columns: 1fr; }

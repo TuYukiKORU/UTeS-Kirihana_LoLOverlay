@@ -124,6 +124,32 @@ def validate(state):
         last = flow.get('last')
         if last is not None and (type(last) is not int or not 0 <= last < flow['step']):
             raise ValueError('BAN / PICKの確定手順が不正です')
+        if 'pickOrder' in flow:
+            order = flow['pickOrder']
+            if (not isinstance(order, dict)
+                    or any(team not in ('a', 'b') or not isinstance(slots, list)
+                           or any(type(slot) is not int for slot in slots)
+                           or sorted(slots) != list(range(5))
+                           for team, slots in order.items())):
+                raise ValueError('PICKの並べ替え順が不正です')
+        if 'roleDraft' in flow:
+            assignment = flow['roleDraft']
+            if (not flow['enabled'] or flow['step'] != 20 or not isinstance(assignment, dict)
+                    or set(assignment) != {'a', 'b'}):
+                raise ValueError('PICKの割り当てが不正です')
+            for team in assignment.values():
+                if not isinstance(team, dict):
+                    raise ValueError('PICKの割り当てが不正です')
+                picks, assigned = team.get('picks'), team.get('assigned')
+                if (not isinstance(picks, list) or len(picks) != 5
+                        or not isinstance(assigned, list) or len(assigned) != 5):
+                    raise ValueError('PICKの割り当てが不正です')
+                for pick in picks:
+                    string(pick)
+                used = [slot for slot in assigned if slot is not None]
+                if (any(type(slot) is not int or slot not in range(5) or not picks[slot] for slot in used)
+                        or len(set(used)) != len(used)):
+                    raise ValueError('PICKの割り当てが不正です')
         if 'completedAt' in flow:
             completed_at = flow['completedAt']
             if flow['step'] != 20 or type(completed_at) is not int or not 0 <= completed_at <= 10**15:
@@ -418,6 +444,7 @@ def handler_for(store, demo_store=None):
                      '/vs-mark.svg': ('vs-mark.svg', 'image/svg+xml'),
                      '/vs-mark-stroke.svg': ('vs-mark-stroke.svg', 'image/svg+xml'),
                      '/draft-control.js': ('draft-control.js', 'text/javascript; charset=utf-8'),
+                     '/drag-swap.js': ('drag-swap.js', 'text/javascript; charset=utf-8'),
                      '/result-csv.js': ('result-csv.js', 'text/javascript; charset=utf-8'),
                      '/demo': ('demo.html', 'text/html; charset=utf-8'),
                      '/demo.js': ('demo.js', 'text/javascript; charset=utf-8'),

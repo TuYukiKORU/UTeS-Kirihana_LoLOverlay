@@ -4,6 +4,7 @@ const TeamDisplay = (() => {
  const defaultLogoScale = 100;
  const maxTagLength = 5;
  const rosterSize = 8;
+ const roles = Object.freeze(['TOP','JG','MID','BOT','SUP']);
  const tournamentRosters = {
   'OECU': [
    {name:"シモン3", riotId:"シモン3#JP1"},
@@ -98,5 +99,5 @@ const TeamDisplay = (() => {
  const validSlots = slots => Array.isArray(slots)&&slots.length===5&&
   slots.every(slot=>slot===null||(Number.isInteger(slot)&&slot>=0&&slot<rosterSize))&&
   new Set(slots.filter(slot=>slot!==null)).size===slots.filter(slot=>slot!==null).length;
- return {minLogoScale,maxLogoScale,defaultLogoScale,maxTagLength,rosterSize,validLogoScale,logoScale,tag,presets,findPreset,validTag,validSlots};
+ return {roles,minLogoScale,maxLogoScale,defaultLogoScale,maxTagLength,rosterSize,validLogoScale,logoScale,tag,presets,findPreset,validTag,validSlots};
 })();

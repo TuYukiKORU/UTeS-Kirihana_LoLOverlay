@@ -34,5 +34,9 @@ const C=require('../web/champions.js');
    assert.equal(C.active(s),order[i]);
   }
  }
- console.log('Draft order, 20 unique slots, side mapping, aliases, duplicates, rewind and completion passed.');
+ // Pick slots are fixed to roles: the n-th pick of a team is always players[n] (TOP..SUP).
+ const p={teams:{a:team(),b:team()},sides:{blue:'a',red:'b'}};
+ ['Aatrox','LeeSin','Ahri','Jinx','Nautilus'].forEach((id,slot)=>C.set(p,{side:'blue',kind:'pick',slot},id));
+ assert.deepEqual(p.teams.a.players.map(x=>x.champion),['Aatrox','LeeSin','Ahri','Jinx','Nautilus']);
+ console.log('Draft order, 20 unique slots, side mapping, aliases, duplicates, rewind, completion and role-fixed picks passed.');
 })();

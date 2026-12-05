@@ -1,43 +1,26 @@
-let draftSearch='', draftFreeEdit=false;
+const draftRoles=TeamDisplay.roles;
+let draftSearch='';
 
 function resetDraftControls(){
  draftCursor=draftFirstSide=undefined;
  draftSearch='';
- draftFreeEdit=false;
 }
 
-function isLiveDraft(){
- return live?.matchId===draft.matchId&&Boolean(live.draftFlow?.enabled);
+function draftTurnsComplete(state){
+ return state.draftFlow?.enabled&&state.draftFlow.step===Champions.steps.length;
 }
 
 function draftControlState(){
- const guided=isLiveDraft();
- const firstSide=guided?live.draftFlow.firstSide??'blue':draftFirstSide??draft.draftFlow?.firstSide??'blue';
+ const guided=Boolean(draft.draftFlow?.enabled);
+ const firstSide=guided?draft.draftFlow.firstSide:draftFirstSide??draft.draftFlow?.firstSide;
  const order=Champions.order({draftFlow:{firstSide}});
- const next=guided?live.draftFlow.step:0;
+ const next=guided?draft.draftFlow.step:0;
  const index=draftCursor??next;
- const choices=guided?{teams:draft.teams,sides:live.sides}:draft;
- return {guided,order,next,index,step:order[index],choices};
+ return {guided,order,next,index,step:order[index],choices:draft};
 }
 
-function copyDraftChoices(target,source){
- for(const [id,team] of Object.entries(target.teams)){
-  const saved=source?.teams[id];
-  team.bans=saved?[...saved.bans]:team.bans.map(()=>'');
-  team.players.forEach((player,i)=>{player.champion=saved?.players[i].champion??'';});
- }
-}
-
-function restrictSettingsPublish(sent){
- const guided=isLiveDraft();
- if(!guided&&draftFreeEdit)return false;
- const sameMatch=sent.matchId===live.matchId;
- copyDraftChoices(sent,sameMatch?live:null);
- if(sameMatch&&live.draftFlow)sent.draftFlow=structuredClone(live.draftFlow);
- else delete sent.draftFlow;
- // Changing sides during a guided draft would reinterpret the on-air pick order.
- if(guided)sent.sides={...live.sides};
- return true;
+function unpublishedDraftSlots(state){
+ return state.draftFlow?.enabled?Champions.order(state).slice(state.draftFlow.step):[];
 }
 
 function draftStepLabel(step){
@@ -59,17 +42,16 @@ function renderDraftChoices(context){
   const value=Champions.get(choices,slot);
   if(value)drafted.set(Champions.normalize(Champions.find(value)?.id||value),i);
   if(guided&&i<next){
-   const aired=Champions.get(live,slot);
-   if(aired)confirmed.add(Champions.normalize(Champions.find(aired)?.id||aired));
+   if(value)confirmed.add(Champions.normalize(Champions.find(value)?.id||value));
   }
  }
  const selected=Champions.find(Champions.get(choices,step))?.id;
  return Champions.items.filter(c=>[c.id,c.name,c.nameEn].some(v=>Champions.normalize(v).includes(query))).map(c=>{
   const key=Champions.normalize(c.id), other=drafted.get(key);
-  const aired=confirmed.has(key);
-  const move=guided&&index===next&&other>next&&!aired;
-  const disabled=aired||(other!==undefined&&!move);
-  const status=aired?'配信で使用済み':other===undefined?c.nameEn:
+  const locked=confirmed.has(key);
+  const move=guided&&index===next&&other>next&&!locked;
+  const disabled=locked||(other!==undefined&&!move);
+  const status=locked?'確定済み':other===undefined?c.nameEn:
    `${other+1}手目で選択済み${move?' · 今の枠へ移す':''}`;
   return `<button type="button" data-draft-champion="${esc(c.id)}" aria-pressed="${c.id===selected}" ${move?`data-move-from="${other}"`:''} ${disabled?'disabled':''}>
    <img src="${esc(c.image)}" alt="" loading="lazy"><strong>${esc(c.name)}</strong><small>${esc(status)}</small>
@@ -77,13 +59,23 @@ function renderDraftChoices(context){
  }).join('')||(Champions.items.length?' <p>一致するチャンピオンがありません。</p>':' <p>チャンピオン一覧を読み込み中です。</p>');
 }
 
-function renderDraftSlot({order,guided,next,index,choices},i,label,playerName){
+function draftPicker(state,slot){
+ const team=state.teams[state.sides[slot.side]];
+ return {role:draftRoles[slot.slot],name:team.players[slot.slot].name||'選手名未入力'};
+}
+
+function draftSlotStatus({guided,next,choices},i,value){
+ return guided&&i<next?'確定済み':guided&&i===next?'次の手':value?'下書き':'';
+}
+
+function renderDraftSlot(context,i,label){
+ const {order,guided,next,index,choices}=context;
  const slot=order[i];
  const value=Champions.get(choices,slot), champion=Champions.find(value);
- const status=guided&&i<next?(value===Champions.get(live,slot)?'確定済み':'修正の下書き'):
-  guided&&i===next?'次の手':value?'下書き':'';
+ const status=draftSlotStatus(context,i,value);
+ const picker=slot.kind==='pick'?draftPicker(choices,slot):null;
  return `<li><button type="button" data-draft-step="${i}" data-side="${slot.side}" aria-pressed="${i===index}" ${guided&&i===next?'aria-current="step"':''}>
-  <span class="draft-timeline-label">${esc(label)}${playerName?`<strong>${esc(playerName)}</strong>`:''}</span>
+  <span class="draft-timeline-label">${esc(label)}${picker?`<strong>${esc(picker.role)} · ${esc(picker.name)}</strong>`:''}</span>
   <span class="draft-timeline-choice">${champion?`<img src="${esc(champion.image)}" alt="" loading="lazy">`:''}${esc(draftChoiceName(value)||'未入力')}</span>
   ${status?`<small>${status}</small>`:''}
  </button></li>`;
@@ -97,17 +89,51 @@ function renderDraftTimeline(context){
    renderDraftSlot(context,start+offset,`${start+offset+1}. ${draftStepLabel(slot)}`)).join('')}</ol></section>`).join('')}</div></article>`;
 }
 
-function renderDraftRosters(context){
- const {order,choices}=context;
- return `<article class="panel draft-timeline draft-rosters"><h2>チーム別のPICK</h2><div class="draft-phases">${['blue','red'].map(side=>{
-  const team=choices.teams[choices.sides[side]];
-  const sideLabel=side==='blue'?'青側':'赤側';
-  return `<section><h3>${sideLabel} · ${esc(team.name)}</h3><ol>${team.players.map((player,slot)=>{
-   const i=order.findIndex(turn=>turn.side===side&&turn.kind==='pick'&&turn.slot===slot);
-   return renderDraftSlot(context,i,`PICK ${slot+1}`,player.name);
-  }).join('')}</ol></section>`;
- }).join('')}</div></article>`;
+// One card per role (= pick slot). The role and its champion stay; dragging the player chip swaps players.
+function renderDraftPickOrder(context){
+ const {order,guided,next,index,choices}=context;
+ return `<article class="panel draft-pick-order">
+  <h2>ロール・選手・PICK</h2>
+  <p class="hint">PICK順はロール順（TOP→SUP）で固定です。選手カード（⠿）をドラッグすると選手だけが入れ替わり、チャンピオンはロールに残ります。チャンピオンを押すと上の一覧で選び直せます。</p>
+  <div class="draft-phases">${['blue','red'].map(side=>{
+   const teamId=choices.sides[side], team=choices.teams[teamId];
+   const sideLabel=side==='blue'?'青側':'赤側';
+   return `<section><h3>${sideLabel} · ${esc(team.name)}</h3><ol>${Array.from({length:5},(_,slot)=>{
+    const i=order.findIndex(turn=>turn.side===side&&turn.kind==='pick'&&turn.slot===slot);
+    const turn=order[i], value=Champions.get(choices,turn), champion=Champions.find(value);
+    const picker=draftPicker(choices,turn), status=draftSlotStatus(context,i,value);
+    const group=`pick-${side}`;
+    return `<li class="pick-card" data-side="${side}" data-drop-group="${group}" data-pick-slot="${slot}" ${guided&&i===next?'data-current':''}>
+     <span class="pick-card-turn">PICK ${slot+1} · ${draftRoles[slot]}<small>${i+1}手目</small></span>
+     <button type="button" class="pick-card-player" data-drag-group="${group}" data-drag-handle aria-pressed="false"
+      title="ドラッグで入れ替え（クリックして入れ替え先をクリックでも可）" aria-label="${esc(picker.role)}の選手 ${esc(picker.name)}を移動">
+      <span class="drag-grip" aria-hidden="true">⠿</span><strong>${esc(picker.name)}</strong>
+     </button>
+     <button type="button" class="pick-card-champion" data-draft-step="${i}" aria-pressed="${i===index}">
+      ${champion?`<img src="${esc(champion.image)}" alt="" loading="lazy" draggable="false">`:'<span class="pick-card-empty" aria-hidden="true">?</span>'}
+      <strong>${esc(draftChoiceName(value)||'未選択')}</strong>${status?`<small>${status}</small>`:''}
+     </button>
+    </li>`;
+   }).join('')}</ol></section>`;
+  }).join('')}</div>
+ </article>`;
 }
+
+DragSwap.on('pick-',(source,target)=>{
+ if(busy||!draft)return;
+ const from=source.closest('[data-drop-group]'), side=from?.dataset.side;
+ if(!from||side!==target.dataset.side)return;
+ const a=Number(from.dataset.pickSlot), b=Number(target.dataset.pickSlot);
+ if(a===b)return;
+ const rects=[a,b].map(slot=>$(`.pick-card[data-side="${side}"][data-pick-slot="${slot}"] .pick-card-player`).getBoundingClientRect());
+ swapLineup(draft.sides[side],a,b);
+ changed();
+ render();
+ const chip=slot=>$(`.pick-card[data-side="${side}"][data-pick-slot="${slot}"] .pick-card-player`);
+ DragSwap.animateFrom(chip(a),rects[1]);
+ DragSwap.animateFrom(chip(b),rects[0]);
+ chip(b)?.focus({preventScroll:true});
+});
 
 function renderDraftControls(){
  const context=draftControlState();
@@ -115,34 +141,32 @@ function renderDraftControls(){
  const correcting=guided&&index<next;
  const takingTurn=guided&&index===next&&Boolean(step);
  const selected=step?Champions.get(choices,step):'';
- const saved=correcting?Champions.get(live,step):'';
+ const picker=step?.kind==='pick'?draftPicker(choices,step):null;
+ const selectionLabel=step&&[choices.teams[choices.sides[step.side]].name,picker&&`${picker.role} · ${picker.name}`].filter(Boolean).join(' / ');
  const firstSide=draftFirstSide??draft.draftFlow?.firstSide??'blue';
- const aired=guided?(order[next]?`${next+1} / ${order.length} · ${draftStepLabel(order[next])}`:'20 / 20 · 完了'):'配信開始前';
- const editing=step?`${index+1}手目 · ${draftStepLabel(step)}`:'全20手を確定しました';
- const action=correcting?(selected?'修正を反映':'解除を反映'):'確定して次へ';
- const canCommit=correcting?selected!==saved:Boolean(selected);
- const actionButton=takingTurn||correcting?`<button type="button" class="primary" data-draft-command="confirm" ${canCommit?'':'disabled'}>${action}</button>`:'';
+ const progress=guided?(order[next]?`${next+1} / ${order.length} · ${draftStepLabel(order[next])}`:'20 / 20 · 完了'):'開始前';
+ const editing=step?`${index+1}手目 · ${draftStepLabel(order[index])}`:'全20手を確定しました';
+ const actionButton=takingTurn?`<button type="button" class="primary" data-draft-command="confirm" ${selected?'':'disabled'}>確定して次へ(本番反映)</button>`:'';
  const setup=`<label>先攻<select id="draft-first-side">${['blue','red'].map(side=>`
   <option value="${side}" ${side===firstSide?'selected':''}>${side==='blue'?'青側':'赤側'} · ${esc(draft.teams[draft.sides[side]].name)}</option>`).join('')}</select></label>
-  <div class="button-row"><button type="button" data-draft-command="start" ${guided?'':'class="primary"'}>${guided?'ドラフトを配信で最初からやり直す':'ドラフトを配信で開始'}</button>
-  ${guided?'':`<button type="button" data-draft-command="free" aria-pressed="${draftFreeEdit}">${draftFreeEdit?'進行の準備に戻る':'自由編集に切り替える'}</button>`}</div>`;
+  <div class="button-row"><button type="button" data-draft-command="start">${guided?'下書きの進行を最初からやり直す':'下書きでドラフトを開始'}</button></div>`;
  return `<article class="panel draft-desk">
-  ${guided?'':`<section class="draft-setup"><h2>${draftFreeEdit?'BAN / PICK 自由編集':'BAN / PICK 準備'}</h2>${setup}</section>`}
+  <div class="panel-heading"><h2>BAN / PICK</h2><button type="button" class="danger" data-draft-command="reset">BAN / PICKをリセット</button></div>
+  ${guided?'':`<section class="draft-setup">${setup}</section>`}
   <div class="draft-status">
-   <div><span>配信の次の手</span><strong>${aired}</strong></div>
+   <div><span>下書きの次の手</span><strong>${progress}</strong></div>
    <div><span>${correcting?'修正中':guided&&index>next&&step?'下書き中':'選択枠'}</span><strong>${editing}</strong></div>
-   ${guided&&index!==next?'<button type="button" data-draft-command="current">配信の次の手に戻る</button>':''}
+   ${guided&&index!==next?'<button type="button" data-draft-command="current">下書きの次の手に戻る</button>':''}
   </div>
   ${step?`<div class="draft-selection">
-   <div><span class="hint">${esc(choices.teams[choices.sides[step.side]].name)}</span><strong>${esc(draftChoiceName(selected)||'チャンピオン未選択')}</strong></div>
+   <div><span class="hint">${esc(selectionLabel)}</span><strong>${esc(draftChoiceName(selected)||'チャンピオン未選択')}</strong></div>
    <div class="button-row">${selected?'<button type="button" data-draft-command="clear">選択を解除</button>':''}${actionButton}</div>
   </div>
   <label for="draft-champion-search">チャンピオンを検索</label>
   <input id="draft-champion-search" type="search" value="${esc(draftSearch)}" placeholder="アーリ / Ahri" autocomplete="off">
-  <div id="draft-champion-grid" class="draft-champion-grid">${renderDraftChoices(context)}</div>`:
-  '<p class="hint">試合中の画面へ切り替えるか、時系列から確定済みの枠を修正できます。</p>'}
+  <div id="draft-champion-grid" class="draft-champion-grid">${renderDraftChoices(context)}</div>`:''}
   ${guided?`<details class="draft-setup"><summary>ドラフトの開始設定</summary>${setup}</details>`:''}
- </article>${renderDraftTimeline(context)}${renderDraftRosters(context)}`;
+ </article>${renderDraftPickOrder(context)}${renderDraftTimeline(context)}`;
 }
 
 function focusDraftSearch({scroll=false}={}){
@@ -156,63 +180,42 @@ function selectDraftStep(index){
  focusDraftSearch({scroll:true});
 }
 
-async function publishDraftTurn(startSide){
- if(busy)return;
- const {guided,order,next,index,step,choices}=draftControlState();
- if(startSide&&(live.matchId!==draft.matchId||live.sides.blue!==draft.sides.blue)){
-  message('試合やサイドの設定を確認してください。先に配信に反映してから開始してください。',true);
+async function confirmDraftTurn(step,index){
+ const flow=live.draftFlow;
+ if(live.scene!=='draft'||live.matchId!==draft.matchId||live.sides.blue!==draft.sides.blue||
+    !flow?.enabled||flow.step!==index||(flow.firstSide??'blue')!==(draft.draftFlow.firstSide??'blue')){
+  message('先に「本番へ反映」で現在のドラフト進行を反映してください。',true);
+  return;
+ }
+ const value=Champions.get(draft,step);
+ if(Champions.used(live,value,step)){
+  message('本番のBAN / PICKと重複しています。修正を反映するか、別のチャンピオンを選んでください。',true);
   return;
  }
  const state=structuredClone(live);
- const correcting=guided&&index<next;
- if(startSide){
-  state.draftFlow={enabled:true,firstSide:startSide,step:0};
-  state.scene='draft';
-  state.cover.visible=false;
-  copyDraftChoices(state,null);
- }else{
-  if(!guided||!step||index>next)return;
-  const value=Champions.get(choices,step);
-  if(correcting?value===Champions.get(live,step):!value)return;
-  if(value&&Champions.used(state,value,step)){
-   message('配信済みのBAN / PICKと重複しています。選び直してください。',true);
-   return;
-  }
-  Champions.set(state,step,value);
-  if(!correcting){
-   state.draftFlow.step=index+1;
-   state.draftFlow.last=index;
-   if(state.draftFlow.step===order.length)state.draftFlow.completedAt=Date.now();
-  }
- }
+ Champions.set(state,step,value);
+ state.draftFlow.step=index+1;
+ state.draftFlow.last=index;
+ if(state.draftFlow.step===Champions.steps.length)state.draftFlow.completedAt=Date.now();
+
  busy=true;
  $('#publish').disabled=true;
  $('#editor').inert=true;
  try{
   await publishState(state);
   draft.draftFlow=structuredClone(live.draftFlow);
-  if(startSide){
-   draft.scene=live.scene;
-   draft.cover.visible=live.cover.visible;
-   resetDraftControls();
-  }else{
-   draftCursor=correcting?index:undefined;
-   draftSearch='';
-  }
   dirty=hasUnpublishedDraft();
-  showScenePicker();
   preview();
-  render();
-  message(startSide?'ドラフトを配信で開始しました。':correcting?'選んだ枠の修正を配信に反映しました。':'確定した1手を配信に反映しました。');
+  selectDraftStep(live.draftFlow.step);
+  message('確定した1手を本番に反映しました。');
  }catch(error){
-  message(error.message||'配信に反映できませんでした。',true);
+  message(error.message||'確定した1手を本番に反映できませんでした。',true);
  }finally{
   busy=false;
-  $('#editor').inert=false;
   $('#publish').disabled=false;
+  $('#editor').inert=false;
   showBroadcastStatus();
  }
- if(tab==='draft'&&!correcting)focusDraftSearch();
 }
 
 $('#editor').addEventListener('click',async event=>{
@@ -236,24 +239,38 @@ $('#editor').addEventListener('click',async event=>{
  }
  switch(button.dataset.draftCommand){
  case 'start': {
-  const startSide=draftFirstSide??draft.draftFlow?.firstSide??'blue';
-  const side=startSide==='red'?'赤側':'青側';
-  if(await confirmAction(`${side}先攻で、空の第1手から配信します。この試合の候補は管理画面に残ります。`))await publishDraftTurn(startSide);
+  const firstSide=draftFirstSide??draft.draftFlow?.firstSide??'blue';
+  if(draft.draftFlow?.enabled&&!await confirmAction('下書きの進行を第1手に戻しますか？選択済みの候補は残ります。'))return;
+  draft.draftFlow={enabled:true,firstSide,step:0};
+  draft.scene='draft';
+  draft.cover.visible=false;
+  resetDraftControls();
+  changed();
+  render();
+  break;
+ }
+ case 'reset': {
+  if(!await confirmAction('下書きのBAN / PICKをすべて消去しますか？'))return;
+  for(const slot of order)Champions.set(draft,slot,'');
+  if(draft.draftFlow?.enabled){
+   draft.draftFlow={enabled:true,firstSide:draft.draftFlow.firstSide??'blue',step:0};
+  }
+  resetDraftControls();
+  changed();
+  render();
   break;
  }
  case 'current': selectDraftStep(next); break;
- case 'confirm': await publishDraftTurn(); break;
+ case 'confirm':
+  if(!draft.draftFlow?.enabled||index!==next||!step||!Champions.get(choices,step))return;
+  await confirmDraftTurn(step,index);
+  break;
  case 'clear':
   if(!step)return;
   Champions.set(choices,step,'');
   changed();
   render();
   focusDraftSearch();
-  break;
- case 'free':
-  draftFreeEdit=!draftFreeEdit;
-  selectDraftStep(index);
-  showBroadcastStatus();
   break;
  }
 });
@@ -268,7 +285,7 @@ $('#editor').addEventListener('input',event=>{
 $('#editor').addEventListener('change',event=>{
  if(event.target.id!=='draft-first-side')return;
  draftFirstSide=event.target.value;
- if(isLiveDraft())return;
+ if(draft.draftFlow?.enabled)return;
  draftCursor=undefined;
  draftSearch='';
  render();

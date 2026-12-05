@@ -9,6 +9,7 @@ const Champions = (()=>{
  const ready=fetch('/champions/catalog.json').then(r=>{if(!r.ok)throw Error('チャンピオン画像一覧を読み込めません');return r.json();}).then(data=>{items=data.champions;for(const c of items)for(const name of [c.id,c.name,c.nameEn])index.set(normalize(name),c);return data;});
  ready.catch(()=>{});
  const find=v=>index.get(normalize(v));
+ // players[] is in role order (TOP..SUP) and the n-th pick of a team is always players[n].
  const get=(s,step)=>{const t=s.teams[s.sides[step.side]];return step.kind==='ban'?t.bans[step.slot]:t.players[step.slot].champion;};
  const set=(s,step,value)=>{const t=s.teams[s.sides[step.side]];if(step.kind==='ban')t.bans[step.slot]=value;else t.players[step.slot].champion=value;};
  const redFirstSteps=steps.map(step=>({...step,side:step.side==='blue'?'red':'blue'}));

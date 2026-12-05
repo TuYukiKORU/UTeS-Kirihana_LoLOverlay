@@ -171,7 +171,7 @@ function playerNameplates(team, side) {
   // The initial team uses numbered placeholders before names are entered.
   const showName = name && name !== `Player ${index + 1}`;
   const backplate = index === 4 ? `nameplate-${side}-last.svg` : 'nameplate.svg';
-  return `<div class="player-nameplate" style="--player-slot:${index}">${showName ? `
+  return `<div class="player-nameplate" data-role="${TeamDisplay.roles[index]}" style="--player-slot:${index}">${showName ? `
    <img src="/game-figma/${backplate}" alt="">
    <span>${esc(name)}</span>
   ` : ''}</div>`;
