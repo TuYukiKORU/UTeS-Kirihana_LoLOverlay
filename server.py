@@ -70,7 +70,8 @@ def initial_state():
     return dict(schema=1, matchId=str(uuid.uuid4()), scene='game', teams=teams,
                 sides={'blue': 'a', 'red': 'b'}, winner=None, events=[], gameTime='', tournamentName='Komaba CUP',
                 cover={'visible': False, 'title': 'まもなく再開します', 'subtitle': 'PLEASE STAND BY'},
-                effect=None, sponsors=[], tournamentLogo='', damageLabel='総ダメージ（集計対象未設定）',
+                effect=None, sponsors=[], tournamentLogo='', dayName='', matchName='',
+                damageLabel='総ダメージ（集計対象未設定）',
                 layout=copy.deepcopy(DEFAULT_LAYOUT))
 
 
@@ -93,6 +94,8 @@ def validate(state):
         if value is not None and (type(value) is not int or value < 0 or value > 100000000):
             raise ValueError('数値は0以上の整数で入力してください')
     string(state.get('tournamentName', 'Komaba CUP'))
+    string(state.get('dayName', ''))
+    string(state.get('matchName', ''))
     tournament_logo = state.get('tournamentLogo', '')
     string(tournament_logo, TOURNAMENT_LOGO_DATA_LIMIT)
     if tournament_logo and not tournament_logo.startswith(IMAGE_DATA_PREFIXES):

@@ -124,6 +124,7 @@ function renderVersus(state,blue,red,elapsed){
   </section>`;
  };
  const entering=elapsed<2200;
+ const matchLabels=[state.dayName,state.matchName].map(value=>value?.trim()).filter(Boolean);
  return `<div class="vs-scene${entering?' vs-entering':''}"${entering?` style="--vs-elapsed:${elapsed}ms"`:''} aria-label="対戦カード">
   ${state.tournamentLogo||state.tournamentName?`<header class="vs-tournament">
    ${state.tournamentLogo?`<img src="${esc(state.tournamentLogo)}" alt="${esc(state.tournamentName||'大会ロゴ')}">`:esc(state.tournamentName)}
@@ -133,6 +134,7 @@ function renderVersus(state,blue,red,elapsed){
    <img class="vs-mark-fill" src="/vs-mark.svg" alt="">
   </div>
   ${teamPanel(blue,'blue')}${teamPanel(red,'red')}
+  ${matchLabels.length?`<div class="vs-match-labels">${matchLabels.map(value=>`<div>${esc(value)}</div>`).join('')}</div>`:''}
  </div>`;
 }
 function fitDraftTags(){
