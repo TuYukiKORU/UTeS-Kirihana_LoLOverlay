@@ -211,6 +211,7 @@ def handler_for(store, demo_store=None):
                      '/watch.css': ('watch.css', 'text/css; charset=utf-8'),
                      '/champions.js': ('champions.js', 'text/javascript; charset=utf-8'),
                      '/draft-control.js': ('draft-control.js', 'text/javascript; charset=utf-8'),
+                     '/result-csv.js': ('result-csv.js', 'text/javascript; charset=utf-8'),
                      '/demo': ('demo.html', 'text/html; charset=utf-8'),
                      '/demo.js': ('demo.js', 'text/javascript; charset=utf-8'),
                      '/demo.css': ('demo.css', 'text/css; charset=utf-8'),

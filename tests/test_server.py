@@ -103,7 +103,7 @@ class HostTests(unittest.TestCase):
             thread.start()
             base = f'http://127.0.0.1:{server.server_port}'
             try:
-                for path in ('/', '/overlay', '/app.js', '/overlay.js', '/vision.js', '/style.css', '/layouts.css','/profiles','/references/worlds2018-game.jpg'):
+                for path in ('/', '/overlay', '/app.js', '/overlay.js', '/vision.js', '/result-csv.js', '/style.css', '/layouts.css','/profiles','/references/worlds2018-game.jpg'):
                     with urlopen(base+path) as response:
                         self.assertEqual(response.status, 200)
                 with urlopen(base+'/state') as response:

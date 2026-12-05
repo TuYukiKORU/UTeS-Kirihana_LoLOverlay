@@ -7,6 +7,7 @@ const objects={dragon:'ドラゴン',baron:'バロン',herald:'ヘラルド',gru
 const sceneLabels={draft:'BAN / PICK',game:'試合中',result:'試合結果',cover:'中断'};
 const sceneTabs={draft:'draft',game:'match',result:'result',cover:'cover'};
 let output, outputGeneration=0;
+let resultCsvBusy=false;
 let draft,live,revision=0,tab=new URLSearchParams(location.search).get('tab')==='vision'?'vision':'teams',dirty=false,busy=false,objectiveTeam='a',objectiveKind='dragon';
 function message(text,error=false){if(demoMode)text=text.replaceAll('本番','試験表示');$('#message').textContent=text;$('#message').className=error?'error':'';}
 function confirmAction(text){
@@ -63,13 +64,37 @@ function render(){if(!draft)return;
  if(tab==='match') html=teamPanels((t,id)=>`${field('キル数',`teams.${id}.kills`,t.kills,'number')}${field('チーム合計ゴールド',`teams.${id}.gold`,t.gold,'number')}`)+`<article class="panel"><h2>オブジェクト獲得</h2><div class="two-col"><label>獲得チーム<select id="objective-team">${Object.entries(teamOptions()).map(([id,n])=>`<option value="${id}" ${id===objectiveTeam?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>種類<select id="objective-kind">${Object.entries(objects).map(([id,n])=>`<option value="${id}" ${id===objectiveKind?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="button-row"><button data-action="effect">演出をプレビュー</button><button data-action="record">取得を記録（下書き）</button><button data-action="stop">演出を終了</button></div><p class="hint">演出は6秒間。再生だけでは取得数を加算しません。本番反映時に演出が始まります。</p><ul class="events">${draft.events.map(e=>`<li><span>${esc(draft.teams[e.team].name)} · ${objects[e.kind]}</span><button data-action="delete-event" data-id="${esc(e.id)}">取消</button></li>`).join('')||'<li>取得記録なし</li>'}</ul></article>`;
  if(tab==='cover') html=`<article class="panel"><h2>中断画面</h2>${field('見出し','cover.title',draft.cover.title)}${field('補足','cover.subtitle',draft.cover.subtitle)}<p class="hint">プレビューで「中断」を選ぶと、画面全体を覆うふた絵を確認できます。</p></article>`;
  if(tab==='draft')html=renderDraftControls();
- if(tab==='result')html=`<article class="panel"><h2>試合結果</h2><div class="two-col">${select('勝利チーム','winner',draft.winner,{'':'未確定',...teamOptions()})}${field('ダメージの集計対象','damageLabel',draft.damageLabel)}</div><p class="hint">最終ゴールドは「試合・演出」の値を使用します。未確認の値は空欄にしてください。</p></article>`+teamPanels((t,id)=>t.players.map((p,i)=>`<div class="stats-row"><h3>${esc(p.name)} <small>${esc(Champions.find(p.champion)?.name||p.champion)}</small></h3><div class="stat-inputs">${[['K','kills'],['D','deaths'],['A','assists'],['総ダメージ','damage']].map(([label,key])=>field(label,`teams.${id}.players.${i}.${key}`,p[key],'number')).join('')}</div></div>`).join(''));
+ if(tab==='result')html=`<article class="panel"><h2>試合結果</h2><label>試合結果CSVを読み込む<input id="result-csv-file" type="file" accept=".csv,text/csv"></label><div class="two-col">${select('勝利チーム','winner',draft.winner,{'':'未確定',...teamOptions()})}${field('ダメージの集計対象','damageLabel',draft.damageLabel)}</div><p class="hint">最終ゴールドは「試合中」の値を使用します。未確認の値は空欄にしてください。</p></article>`+teamPanels((t,id)=>t.players.map((p,i)=>`<div class="stats-row"><h3>${esc(p.name)} <small>${esc(Champions.find(p.champion)?.name||p.champion)}</small></h3><div class="stat-inputs">${[['K','kills'],['D','deaths'],['A','assists'],['総ダメージ','damage']].map(([label,key])=>field(label,`teams.${id}.players.${i}.${key}`,p[key],'number')).join('')}</div></div>`).join(''));
  if(tab==='storage')html=`<div class="two-col"><article class="panel"><h2>保存・復元</h2><p>本番反映時に、このPCの <code>data/live.json</code> へ自動保存します。操作画面の下書きはJSONで別途保存できます。</p><div class="button-row"><button data-action="export">下書きをJSON保存</button><button data-action="reload">本番から読み直す</button></div><label>JSONをプレビューへ読み込む<input id="import" type="file" accept=".json,application/json"></label><p class="hint">読込だけでは本番表示は変わりません。確認後に本番へ反映してください。</p></article><article class="panel"><h2>次の試合</h2><p>名前・ロゴ・サイドを残し、キル・ゴールド・取得記録・BAN / PICK・個人スタッツ・勝敗を空にします。ふた絵は表示している場合そのまま維持します。</p><button data-action="reset" class="danger">下書きの試合データをリセット</button><h3>OBSブラウザソース</h3><code>${esc(location.origin)}/overlay</code><p>幅1920 / 高さ1080。操作画面ではなく、このURLを指定してください。</p></article></div>`;
  $('#editor').innerHTML=demoMode?html.replaceAll('本番','試験表示').replaceAll('data/live.json','data/demo.json').replaceAll(`${location.origin}/overlay`,`${location.origin}/overlay?demo=1`):html;
 }
 function assign(path,value){const keys=path.split('.');let obj=draft;for(const k of keys.slice(0,-1))obj=obj[k];obj[keys.at(-1)]=value;}
 $('#editor').addEventListener('input',e=>{const path=e.target.dataset.path;if(!path)return;let v=e.target.type==='checkbox'?e.target.checked:e.target.value;if(e.target.type==='number'){if(!e.target.checkValidity())return;v=v===''?null:Number(v);}if(path==='winner'&&v==='')v=null;assign(path,v);changed();});
 $('#editor').addEventListener('change',async e=>{
+ if(e.target.id==='result-csv-file'){
+  const file=e.target.files[0];
+  e.target.value='';
+  if(!file||resultCsvBusy)return;
+  resultCsvBusy=true;
+  const sourceDraft=draft;
+  const matchId=draft.matchId;
+  try{
+   const data=await ResultCsv.readFile(file);
+   if(tab!=='result'||draft!==sourceDraft||draft.matchId!==matchId)return;
+   const selection=await ResultCsv.review(data,draft,file.name);
+   if(!selection)return;
+   if(draft!==sourceDraft||draft.matchId!==matchId)throw Error('試合データが更新されました。CSVを読み直してください。');
+   draft=ResultCsv.apply(draft,data,selection.teamOne,selection.slots);
+   changed();
+   render();
+   message('CSVの10人分を下書きへ取り込みました。確認後に本番へ反映してください。');
+  }catch(error){
+   message(error.message||'試合結果CSVを読み込めませんでした。',true);
+  }finally{
+   resultCsvBusy=false;
+  }
+  return;
+ }
  if(e.target.id==='objective-team')objectiveTeam=e.target.value;
  if(e.target.id==='objective-kind')objectiveKind=e.target.value;
  const id=e.target.dataset.logo;
