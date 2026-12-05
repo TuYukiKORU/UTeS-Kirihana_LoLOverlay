@@ -124,10 +124,13 @@
   animation: draft-info-in var(--draft-finish-fade) ease-out var(--draft-completion-delay) both;
 }
 .draft-pick-names {
+  --draft-pick-name-inset: 45px;
+  --draft-pick-name-anchor: calc(var(--draft-roster-width) - 112px);
   position: absolute;
   inset-block: 0;
   width: calc(2 * var(--draft-card-height));
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: repeat(5, var(--draft-card-height));
   align-items: center;
   pointer-events: none;
@@ -137,24 +140,23 @@
   text-shadow: 0 1px 8px #000;
 }
 .draft-pick-names.blue {
-  left: var(--draft-roster-width);
+  left: var(--draft-pick-name-anchor);
   translate: -50% 0;
-  padding-inline-start: 85px;
+  padding-inline-start: var(--draft-pick-name-inset);
   justify-items: start;
   text-align: left;
   --draft-pick-name-offset: -16px;
 }
 .draft-pick-names.red {
-  right: var(--draft-roster-width);
+  right: var(--draft-pick-name-anchor);
   translate: 50% 0;
-  padding-inline-end: 85px;
+  padding-inline-end: var(--draft-pick-name-inset);
   justify-items: end;
   text-align: right;
   --draft-pick-name-offset: 16px;
 }
 .draft-pick-names > span {
-  max-width: 100%;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   animation: draft-pick-name-in var(--draft-finish-fade) ease-out
     calc(var(--draft-completion-delay) + var(--draft-pick-name-delay)) both;
 }

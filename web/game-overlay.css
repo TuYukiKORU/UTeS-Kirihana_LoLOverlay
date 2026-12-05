@@ -1,4 +1,7 @@
 .game-hud {
+  --hud-left-edge: 210.1px;
+  --hud-right-edge: 204.764px;
+  --hud-identity-inset: 31.9px;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -9,9 +12,9 @@
   top: 0;
 }
 
-.hud-backplate.left { left: 210.1px; }
+.hud-backplate.left { left: var(--hud-left-edge); }
 .hud-backplate.right {
-  left: 1473.34px;
+  right: var(--hud-right-edge);
   transform: scaleX(-1);
 }
 
@@ -27,9 +30,9 @@
   letter-spacing: 2.6px;
 }
 
-.hud-identity.left { left: 242px; }
+.hud-identity.left { left: calc(var(--hud-left-edge) + var(--hud-identity-inset)); }
 .hud-identity.right {
-  left: 1485px;
+  right: calc(var(--hud-right-edge) + var(--hud-identity-inset));
   flex-direction: row-reverse;
 }
 
