@@ -385,8 +385,14 @@ $('#editor').addEventListener('change',async e=>{
   const matchId=draft.matchId;
   try{
    const data=await ResultCsv.readFile(file);
+   await Champions.ready.catch(()=>{});
    if(tab!=='result'||draft!==sourceDraft||draft.matchId!==matchId)return;
-   const selection=await ResultCsv.review(data,draft,file.name);
+   const riotIds=Object.fromEntries(Object.entries(draft.teams).map(([id,team])=>{
+    const preset=rosterPreset(team);
+    const entries=preset?rosterEntries(preset):[];
+    return [id,team.playerProfile?.slots.map(slot=>entries[slot]?.riotId||'')];
+   }));
+   const selection=await ResultCsv.review(data,draft,file.name,riotIds);
    if(!selection)return;
    if(draft!==sourceDraft||draft.matchId!==matchId)throw Error('試合データが更新されました。CSVを読み直してください。');
    draft=ResultCsv.apply(draft,data,selection.teamOne,selection.slots);
