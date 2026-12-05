@@ -388,15 +388,17 @@ $('#editor').addEventListener('change',async e=>{
    const data=await ResultCsv.readFile(file);
    await Champions.ready.catch(()=>{});
    if(tab!=='result'||draft!==sourceDraft||draft.matchId!==matchId)return;
+   const registered={};
    const riotIds=Object.fromEntries(Object.entries(draft.teams).map(([id,team])=>{
     const preset=rosterPreset(team);
     const entries=preset?rosterEntries(preset):[];
+    registered[id]=entries;
     return [id,team.playerProfile?.slots.map(slot=>entries[slot]?.riotId||'')];
    }));
-   const selection=await ResultCsv.review(data,draft,file.name,riotIds);
+   const selection=await ResultCsv.review(data,draft,file.name,riotIds,registered);
    if(!selection)return;
    if(draft!==sourceDraft||draft.matchId!==matchId)throw Error('試合データが更新されました。CSVを読み直してください。');
-   draft=ResultCsv.apply(draft,data,selection.teamOne,selection.slots);
+   draft=ResultCsv.apply(draft,data,selection.teamOne,selection.slots,Champions.find);
    changed();
    render();
    message('CSVの10人分を下書きへ取り込みました。確認後に本番へ反映してください。');

@@ -43,14 +43,33 @@ test('rejects bad delimiters, numbers, duplicates, or mixed match rows', () => {
  }
 });
 
-test('suggests unique matching names, defaults only for unconfigured slots', () => {
+test('uses the lineup roles before falling back to CSV screen order', () => {
  const {teams} = parse(csv());
  const roster = [
   newPlayer('選手1-2', 'Ahri'), newPlayer('選手1-1', 'Garen'),
   newPlayer('Player 3', 'Jinx'), newPlayer('Player 4'), newPlayer('別の表示名'),
  ];
- assert.deepEqual(suggestSlots(teams[1], roster), [1, 0, null, 3, null]);
+ assert.deepEqual(suggestSlots(teams[1], roster), [1, 0, 2, 3, 4]);
  assert.deepEqual(suggestSlots(teams[1], unsetRoster()), slotsInOrder);
+});
+
+test('uses explicit CSV roles ahead of the existing lineup', () => {
+ const labels = ['BOT', 'トップ', 'Jungle', 'MID', 'Utility'];
+ const sample = rows.map((row, index) => [...row, labels[index % 5]]);
+ const {teams} = parse(csv([...sample].reverse(), [...header, 'ロール']));
+ const lineup = rows.slice(0, 5).map(row => newPlayer(row[4]));
+ assert.deepEqual(suggestSlots(teams[1], lineup), [3, 0, 1, 2, 4]);
+ sample[0][header.length] = 'サポート';
+ assert.throws(() => parse(csv(sample, [...header, 'ロール'])), /ロールが重複/);
+});
+
+test('matches registered names and Riot IDs when the lineup and CSV have no roles', () => {
+ const {teams} = parse(csv());
+ const registered = [
+  {name: '選手1-2'}, {name: '選手1-3'}, {name: '選手1-4'},
+  {name: '選手1-1'}, {name: '配信名', riotId: '選手1-5#JP1'},
+ ];
+ assert.deepEqual(suggestSlots(teams[1], unsetRoster(), registered), [3, 0, 1, 2, 4]);
 });
 
 test('reads optional champion names for manual comparison', () => {
@@ -78,20 +97,25 @@ test('updates only assigned results and preserves blanks and existing configurat
  sample[0][5] = '';
  sample[0][8] = '';
  sample[0][9] = '';
- const data = parse(csv(sample, [...header.slice(0, -1), '対チャンピオン与ダメージ']));
+ const data = parse(csv(sample.map((row, index) => [...row, index === 0 ? 'ワーウィック' : '']),
+  [...header.slice(0, -1), '対チャンピオン与ダメージ', 'チャンピオン']));
  const teams = {a: newTeam(unsetRoster()), b: newTeam(unsetRoster())};
  teams.b.players[1] = {...newPlayer('配信用の表示名', 'Ahri'), damage: 42, kills: 7};
+ teams.b.players[2].name = '選手1-3';
+ teams.b.playerProfile = {tag: 'OECU', slots: [null, 0, 1, null, null]};
  const state = {teams, sides: {blue: 'b', red: 'a'}, winner: null, matchId: 'match',
   cover: {visible: true}, scene: 'draft', damageLabel: '対チャンピオン与ダメージ', events: [{kind: 'dragon'}]};
  const slots = {1: [1, 0, 2, 3, 4], 2: slotsInOrder};
- const next = apply(state, data, 'b', slots);
+ const next = apply(state, data, 'b', slots, name => name === 'ワーウィック' ? {id: 'Warwick'} : undefined);
  assert.equal(next.winner, 'b');
  assert.equal(next.teams.b.gold, 50000);
  assert.equal(next.teams.b.kills, 12);
  assert.equal(next.teams.a.kills, 10);
  assert.deepEqual(next.teams.b.players[1], {
-  name: '配信用の表示名', champion: 'Ahri', kills: 7, deaths: 0, assists: 5, damage: 42,
+  name: '選手1-1', champion: 'Warwick', kills: 7, deaths: 0, assists: 5, damage: 42,
  });
+ assert.deepEqual(next.teams.b.playerProfile.slots, [null, null, 1, null, null]);
+ assert.deepEqual(state.teams.b.playerProfile.slots, [null, 0, 1, null, null]);
  assert.equal(next.teams.b.players[0].name, '選手1-2');
  assert.equal(next.teams.b.players[0].damage, 4001);
  for (const key of ['sides', 'matchId', 'scene', 'cover', 'events']) assert.deepEqual(next[key], state[key]);

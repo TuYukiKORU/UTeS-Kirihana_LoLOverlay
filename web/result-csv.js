@@ -1,5 +1,11 @@
 const ResultCsv = (() => {
  const teamNumbers = [1, 2];
+ const roles = ['TOP', 'JG', 'MID', 'BOT', 'SUP'];
+ const roleNames = [
+  ['top', 'トップ'], ['jg', 'jgl', 'jungle', 'ジャングル'],
+  ['mid', 'middle', 'ミッド'], ['bot', 'bottom', 'adc', 'ボット'],
+  ['sup', 'support', 'utility', 'サポート'],
+ ];
  const statKeys = ['kills', 'deaths', 'assists', 'damage'];
  const requiredColumns = ['チーム', '勝敗', '画面内行', '表示名', 'K', 'D', 'A', 'ゴールド'];
  const damageColumns = ['対チャンピオン与ダメージ合計', '対チャンピオン与ダメージ'];
@@ -70,13 +76,16 @@ const ResultCsv = (() => {
    const slot = get('画面内行');
    const name = get('表示名');
    const result = get('勝敗');
+   const role = (get('ロール') || get('ポジション') || get('role') || get('position')).normalize('NFKC').toLowerCase();
    const line = `選手行${index + 1}`;
    if (!/^[12]$/.test(team) || !/^[1-5]$/.test(slot) || !name || name.length > 100) {
     throw Error(`${line}のチーム、画面内行、表示名を確認してください。`);
    }
    if (result !== '勝利' && result !== '敗北') throw Error(`${line}の勝敗を確認してください。`);
+   const roleSlot = roleNames.findIndex(names => names.includes(role));
+   if (role && roleSlot === -1) throw Error(`${line}のロールを確認してください。`);
    teams[team].push({
-    slot: Number(slot) - 1, name, result, champion: get('チャンピオン'),
+    slot: Number(slot) - 1, roleSlot, name, result, champion: get('チャンピオン'),
     kills: number(get('K'), `${line}のK`),
     deaths: number(get('D'), `${line}のD`),
     assists: number(get('A'), `${line}のA`),
@@ -91,6 +100,8 @@ const ResultCsv = (() => {
     throw Error(`チーム${team}に画面内行1〜5を1行ずつ指定してください。`);
    }
    players.sort((a, b) => a.slot - b.slot);
+   const assignedRoles = players.map(player => player.roleSlot).filter(slot => slot >= 0);
+   if (new Set(assignedRoles).size !== assignedRoles.length) throw Error(`チーム${team}のロールが重複しています。`);
    const result = players[0].result;
    if (players.some(player => player.result !== result)) {
     throw Error(`チーム${team}内で勝敗が一致していません。`);
@@ -105,17 +116,26 @@ const ResultCsv = (() => {
   return !player.champion && (!player.name.trim() || player.name === `Player ${index + 1}`);
  }
 
- function suggestSlots(players, roster) {
-  const normalize = name => name.trim().normalize('NFC').toLowerCase();
-  const names = players.map(player => normalize(player.name));
-  const rosterNames = roster.map(player => normalize(player.name));
-  const slots = names.map(name => {
-   const index = rosterNames.indexOf(name);
-   return index >= 0 && index === rosterNames.lastIndexOf(name) &&
-    names.indexOf(name) === names.lastIndexOf(name) ? index : null;
-  });
-  return slots.map((slot, index) => slot ??
-   (emptySlot(roster[index], index) && !slots.includes(index) ? index : null));
+ function suggestSlots(players, lineup = [], registered = [], findChampion = () => undefined) {
+  const normalize = value => (value || '').trim().normalize('NFKC').toLowerCase();
+  const champion = value => normalize(findChampion(value)?.id || value);
+  const slots = players.map(player => player.roleSlot);
+  function assign(matches) {
+   const candidates = players.map((player, index) => slots[index] >= 0 ? [] :
+    roles.flatMap((_, slot) => !slots.includes(slot) && matches(player, slot) ? [slot] : []));
+   candidates.forEach(([slot, other], index) => {
+    if (slot !== undefined && other === undefined &&
+        candidates.filter(options => options.includes(slot)).length === 1) slots[index] = slot;
+   });
+  }
+  const matchesName = (player, name) => normalize(player.name) === normalize(name);
+  assign((player, slot) => matchesName(player, lineup[slot]?.name));
+  assign((player, slot) => player.champion && champion(player.champion) === champion(lineup[slot]?.champion));
+  assign((player, slot) => matchesName(player, registered[slot]?.name) ||
+   matchesName(player, registered[slot]?.riotId?.split('#')[0]));
+  assign((player, slot) => player.slot === slot);
+  const available = roles.flatMap((_, index) => slots.includes(index) ? [] : [index]);
+  return slots.map(slot => slot < 0 ? available.shift() : slot);
  }
 
  function bothTeams(teamOne) {
@@ -134,7 +154,7 @@ const ResultCsv = (() => {
   if (source !== null) slots[source] = destination;
  }
 
- function apply(state, data, teamOne, slots) {
+ function apply(state, data, teamOne, slots, findChampion = () => undefined) {
   if (!['a', 'b'].includes(teamOne) || !teamNumbers.every(team => completeSlots(slots[team]))) {
    throw Error('各選手を異なる選手枠に割り当ててください。');
   }
@@ -151,7 +171,11 @@ const ResultCsv = (() => {
    data.teams[team].forEach((player, index) => {
     const slot = slots[team][index];
     const target = destination.players[slot];
-    if (emptySlot(target, slot)) target.name = player.name;
+    if (destination.playerProfile && target.name !== player.name) {
+     destination.playerProfile.slots[slot] = null;
+    }
+    target.name = player.name;
+    if (player.champion) target.champion = findChampion(player.champion)?.id || player.champion;
     keptDamage ||= player.damage === null && target.damage !== null;
     for (const stat of statKeys) {
      if (player[stat] !== null) target[stat] = player[stat];
@@ -178,7 +202,7 @@ const ResultCsv = (() => {
   return parse(content);
  }
 
- function review(data, state, filename, riotIds = {}) {
+ function review(data, state, filename, riotIds = {}, registered = {}) {
   return new Promise(resolve => {
    const dialog = document.createElement('dialog');
    dialog.className = 'confirm-dialog result-csv-dialog';
@@ -192,11 +216,10 @@ const ResultCsv = (() => {
      <select data-csv-team>${[state.sides.blue, state.sides.red].map(id =>
       `<option value="${id}">${esc(teamLabel(id))}</option>`).join('')}</select>
     </label>
-    <p class="hint">配信の選手枠を押し、一致するCSVの選手を選んでください。</p>
+    <p class="hint">TOP → JG → MID → BOT → SUP の順に並べます。CSVにロールがない場合は、現在の選手・チャンピオンと登録チームの選手から照合します。割り当てを変えるにはロールを押してください。</p>
     <div class="draft-rosters"><div class="draft-phases" data-csv-rosters></div></div>
     <section class="csv-picker" data-csv-picker hidden>
-     <div class="panel-heading"><h3 data-csv-picker-title></h3>
-      <button type="button" data-csv-clear>割り当てを解除</button></div>
+     <div class="panel-heading"><h3 data-csv-picker-title></h3></div>
      <div class="draft-champion-grid" data-csv-players></div>
     </section>
     <p class="hint" role="status" data-csv-status></p>
@@ -206,7 +229,6 @@ const ResultCsv = (() => {
    const rosters = dialog.querySelector('[data-csv-rosters]');
    const picker = dialog.querySelector('[data-csv-picker]');
    const choices = picker.querySelector('[data-csv-players]');
-   const clear = picker.querySelector('[data-csv-clear]');
    const button = dialog.querySelector('[data-csv-apply]');
    const status = dialog.querySelector('[data-csv-status]');
    let ids, slots, active;
@@ -240,7 +262,7 @@ const ResultCsv = (() => {
       }
      }
     }
-    status.textContent = `${count} / 10人を割り当て済み${mismatch ? ' · チャンピオンが異なる枠を確認してください。' : ''}`;
+    status.textContent = `${count} / 10人を割り当て済み${mismatch ? ' · 異なるチャンピオンはCSVの内容で上書きします。' : ''}`;
    }
 
    function renderRosters() {
@@ -252,15 +274,15 @@ const ResultCsv = (() => {
      const id = ids[team];
      const side = id === state.sides.blue ? 'blue' : 'red';
      const roster = state.teams[id].players;
-     slots[team] = suggestSlots(data.teams[team], roster);
+     slots[team] = suggestSlots(data.teams[team], roster, registered[id], Champions.find);
      const summary = data.summaries[team];
      return `<section class="csv-team">
       <h3>チーム${team} → ${esc(teamLabel(id))}</h3>
       <p class="hint">${summary.result} · ${show(summary.gold)} G</p>
       <ol>${roster.map((player, slot) => `<li>
        <button type="button" data-csv-slot="${team}" data-slot="${slot}" data-side="${side}"
-        aria-label="${esc(`${teamLabel(id)} 選手枠${slot + 1} ${player.name}`)}">
-        <span class="draft-timeline-label">選手枠 ${slot + 1}
+        aria-label="${esc(`${teamLabel(id)} ${roles[slot]} ${player.name}`)}">
+        <span class="draft-timeline-label">${roles[slot]}
          <strong>${esc(emptySlot(player, slot) ? '未設定' : player.name)}</strong>
          ${riotIds[id]?.[slot] ? `<small>${esc(riotIds[id][slot])}</small>` : ''}</span>
         <span class="draft-timeline-choice">${portrait(player.champion)}${esc(championName(player.champion) || 'チャンピオン未設定')}</span>
@@ -275,11 +297,11 @@ const ResultCsv = (() => {
     const id = ids[team], target = state.teams[id].players[slot];
     const selected = slots[team].indexOf(slot);
     picker.querySelector('[data-csv-picker-title]').textContent =
-     `${teamLabel(id)} · 枠 ${slot + 1} · ${championName(target.champion) || target.name || '未設定'}`;
+     `${teamLabel(id)} · ${roles[slot]} · ${championName(target.champion) || target.name || '未設定'}`;
     choices.innerHTML = data.teams[team].map((player, source) => {
      const previous = slots[team][source];
      const move = previous === null || source === selected ? '' :
-      ` · 枠 ${previous + 1}から${selected === -1 ? '移動' : '入れ替え'}`;
+      ` · ${roles[previous]}から${selected === -1 ? '移動' : '入れ替え'}`;
      return `<button type="button" data-csv-source="${source}" aria-pressed="${source === selected}">
       ${portrait(player.champion)}<strong>${esc(player.name)}${esc(move)}</strong>
       ${player.champion ? `<small>${esc(championName(player.champion))}</small>` : ''}
@@ -287,7 +309,6 @@ const ResultCsv = (() => {
       <small>対チャンピオン ${show(player.damage)}</small>
      </button>`;
     }).join('');
-    clear.disabled = selected === -1;
     picker.hidden = false;
     updateStatus();
     (choices.querySelector('[aria-pressed="true"]') || choices.querySelector('button')).focus();
@@ -316,7 +337,6 @@ const ResultCsv = (() => {
     const choice = event.target.closest('[data-csv-source]');
     if (choice) choose(Number(choice.dataset.csvSource));
    });
-   clear.addEventListener('click', () => choose(null));
    button.addEventListener('click', () => finish({teamOne: teamPicker.value, slots}));
    dialog.querySelector('[data-csv-cancel]').addEventListener('click', () => finish(null));
    dialog.addEventListener('cancel', event => {
