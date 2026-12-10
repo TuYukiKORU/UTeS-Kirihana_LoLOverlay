@@ -178,8 +178,37 @@ function playerNameplates(team, side) {
  });
  return `<div class="player-nameplates ${side}">${plates.join('')}</div>`;
 }
+let cameraMarkupId=0, cameraStartedAt=0, cameraRole=-1;
 function renderGame(blue,red,coverVisible){
+ const id='camera-panels-'+(++cameraMarkupId);
+ const sides=[
+  {side:'blue',x:308,width:291,path:'M310 848 H577 C578.6 858.4 586.6 866.4 597 868 V1078 H310 Z'},
+  {side:'red',x:1335,width:307,path:'M1357 848 H1640 V1078 H1337 V868 C1347.4 866.4 1355.4 858.4 1357 848 Z'},
+ ];
  return `<div class="game-hud">
+  <svg class="game-hud-panels" width="1920" height="1080" viewBox="0 0 1920 1080" aria-hidden="true">
+   <defs>
+    <linearGradient id="${id}-fill" x1="0" y1="0" x2="0" y2="1">
+     <stop stop-color="#0A1313"/>
+     <stop offset=".22" stop-color="#070E10"/>
+     <stop offset=".64" stop-color="#101719"/>
+     <stop offset=".85" stop-color="#0B1718"/>
+     <stop offset="1" stop-color="#102323"/>
+    </linearGradient>
+    ${sides.map(({side,path})=>`<path id="${id}-${side}" d="${path}"/>
+     <clipPath id="${id}-${side}-clip"><use href="#${id}-${side}"/></clipPath>`).join('')}
+   </defs>
+   ${sides.map(({side,x,width})=>`
+    <use href="#${id}-${side}" fill="url(#${id}-fill)"/>
+    <foreignObject x="${x}" y="846" width="${width}" height="234" clip-path="url(#${id}-${side}-clip)">
+     <div xmlns="http://www.w3.org/1999/xhtml" class="camera-panel" data-camera-side="${side}">
+      <div class="camera-videos"></div>
+      <div class="camera-caption"><span class="camera-role"></span><span class="camera-player"></span></div>
+     </div>
+    </foreignObject>
+    <use href="#${id}-${side}" fill="none" stroke="#584F37" stroke-width="4"/>
+   `).join('')}
+  </svg>
   <img class="hud-backplate left" src="/game-figma/hud-left.svg" alt="">
   <img class="hud-backplate right" src="/game-figma/hud-right.svg" alt="">
   <div class="hud-identity left">${gameIdentity(blue)}</div>
@@ -189,6 +218,25 @@ function renderGame(blue,red,coverVisible){
    ${playerNameplates(red, 'right')}
   </div>`}
  </div>`;
+}
+function updateGame(state,blue,red,previous){
+ const keepCameras=visibleScene(state)==='game'&&previous&&visibleScene(previous)==='game'&&
+  state.matchId===previous.matchId&&sceneContent.querySelector('.game-hud');
+ const markup=renderGame(blue,red,state.cover.visible);
+ if(keepCameras){
+  const fresh=document.createElement('template');
+  fresh.innerHTML=markup.trim();
+  for(const child of [...keepCameras.children]){
+   if(!child.matches('.game-hud-panels'))child.remove();
+  }
+  for(const child of [...fresh.content.firstElementChild.children]){
+   if(!child.matches('.game-hud-panels'))keepCameras.append(child);
+  }
+ }else{
+  sceneContent.innerHTML=markup;
+  cameraStartedAt=performance.now();
+ }
+ cameraRole=-1;
 }
 function updateSponsors(state){
  sponsorBanner.hidden=state.scene!=='game'||state.cover.visible;
@@ -340,7 +388,7 @@ function render(s) {
   if(!previous||visibleScene(previous)!=='vs')vsShownAt=now;
   sceneContent.innerHTML=renderVersus(s,blue,red,now-vsShownAt);
  }
- else if(s.scene==='game') sceneContent.innerHTML=renderGame(blue,red,s.cover.visible);
+ else if(s.scene==='game')updateGame(s,blue,red,previous);
  else if(s.scene==='draft'){
   const sameDraft=previous?.scene==='draft'&&previous.matchId===s.matchId&&previous.sides.blue===s.sides.blue;
   sceneContent.innerHTML=renderChampionDraft(s,sameDraft?previous:null);
@@ -384,6 +432,15 @@ async function refreshArt(){
  parent.postMessage({type:'art-status',statuses:Object.fromEntries(entries.map(([scene,status])=>[scene,status]))},location.origin);
 }
 function tick(){
+ if(current&&visibleScene(current)==='game'){
+  const role=Math.floor((performance.now()-cameraStartedAt)/10000)%TeamDisplay.roles.length;
+  if(role!==cameraRole){
+   cameraRole=role;
+   for(const panel of sceneContent.querySelectorAll('[data-camera-side]')){
+    Cameras.update(panel,current,role,panel.dataset.cameraSide);
+   }
+  }
+ }
  if(current?.scene==='waiting'&&!current.cover.visible)Intermission.tick(sceneContent,current);
  if(current?.scene!=='game'||current.cover.visible){
   if(effectKey!==null)effectSlot.replaceChildren();

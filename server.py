@@ -12,7 +12,7 @@ import shutil
 import threading
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from layout import DEFAULT_LAYOUT, validate_layout
 
 ROOT = Path(__file__).resolve().parent
@@ -90,6 +90,18 @@ def validate(state):
     def string(value, limit=100):
         if not isinstance(value, str) or len(value) > limit:
             raise ValueError('文字列が長すぎるか形式が不正です')
+    cameras = state.get('cameras', [''] * 10)
+    if not isinstance(cameras, list) or len(cameras) != 10:
+        raise ValueError('カメラURLは10枠です')
+    for url in cameras:
+        string(url, 2048)
+        if url:
+            parts = urlsplit(url)
+            view = parse_qs(parts.query, keep_blank_values=True).get('view', [])
+            if (parts.scheme != 'https' or parts.netloc.lower() != 'vdo.ninja'
+                    or parts.path not in ('', '/') or len(view) != 1
+                    or not re.fullmatch(r'[A-Za-z0-9_-]+', view[0])):
+                raise ValueError('カメラには VDO.Ninja の視聴URLを指定してください')
     def number(value):
         if value is not None and (type(value) is not int or value < 0 or value > 100000000):
             raise ValueError('数値は0以上の整数で入力してください')
@@ -208,6 +220,8 @@ def validate(state):
         for ban in team['bans']:
             string(ban)
         for player in team['players']:
+            if 'camera' in player and (type(player['camera']) is not int or not 1 <= player['camera'] <= 10):
+                raise ValueError('カメラ番号は1〜10で指定してください')
             if 'manualName' in player and type(player['manualName']) is not bool:
                 raise ValueError('選手名の入力方法が不正です')
             string(player['name'])
@@ -437,6 +451,7 @@ def handler_for(store, demo_store=None):
                      '/watch.css': ('watch.css', 'text/css; charset=utf-8'),
                      '/champions.js': ('champions.js', 'text/javascript; charset=utf-8'),
                      '/team-display.js': ('team-display.js', 'text/javascript; charset=utf-8'),
+                     '/cameras.js': ('cameras.js', 'text/javascript; charset=utf-8'),
                      '/draft-overlay.css': ('draft-overlay.css', 'text/css; charset=utf-8'),
                      '/result-overlay.css': ('result-overlay.css', 'text/css; charset=utf-8'),
                      '/game-overlay.css': ('game-overlay.css', 'text/css; charset=utf-8'),
@@ -466,7 +481,7 @@ def handler_for(store, demo_store=None):
             if route not in files:
                 return self.reply(404, {'error': 'Not found'})
             name, mime = files[route]
-            self.reply(200, (ROOT / 'web' / name).read_bytes(), mime, vdo_viewer=name == 'index.html')
+            self.reply(200, (ROOT / 'web' / name).read_bytes(), mime, vdo_viewer=name in ('index.html', 'overlay.html'))
 
         def send_bgm(self, name):
             if not BGM_FILE.fullmatch(name):

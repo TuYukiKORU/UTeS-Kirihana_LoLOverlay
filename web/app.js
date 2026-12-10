@@ -113,13 +113,18 @@ function lineupFields(team,id){
     ${(!name.trim()||slots.includes(slot))&&slot!==assigned?'disabled':''}>${esc(name||'（未登録）')}${riotId?' — '+esc(riotId):''}</option>`).join('')}
    </select></label>`;
   const manual=manualSelected?field('表示する選手名',`teams.${id}.players.${index}.name`,player.name):'';
+  const defaultCamera=Cameras.number({},index,draft.sides.blue===id?'blue':'red');
+  const camera=`<label>カメラ<select data-camera-player="${id}.${index}">
+   <option value="">自動（${defaultCamera}番）</option>
+   ${Array.from({length:Cameras.count},(_,i)=>`<option value="${i+1}" ${player.camera===i+1?'selected':''}>${i+1}番</option>`).join('')}
+   </select></label>`;
   return `<div class="lineup-row" data-drop-group="${group}" data-lineup-row="${index}">
    <span class="role-badge">${TeamDisplay.roles[index]}</span>
    <button type="button" class="lineup-chip${shownName?'':' empty'}" data-drag-group="${group}" data-drag-handle aria-pressed="false"
     title="ドラッグで別のロールと入れ替え（クリックして入れ替え先をクリックでも可）" aria-label="${TeamDisplay.roles[index]}の選手 ${esc(shownName||'未割り当て')}を移動">
     <span class="drag-grip" aria-hidden="true">⠿</span><strong>${esc(shownName||'未割り当て')}</strong>${riotId?`<small>${esc(riotId)}</small>`:''}
    </button>
-   ${controls}${manual}
+   ${controls}${manual}${camera}
   </div>`;
  }).join('');
  const bench=entries.map((entry,slot)=>({...entry,slot})).filter(entry=>entry.name.trim()&&!slots.includes(entry.slot));
@@ -133,7 +138,7 @@ function lineupFields(team,id){
 // Roles (= pick slots) are fixed; only the player in each slot moves. Champions and stats stay on the role.
 function swapLineup(teamId,a,b){
  const team=draft.teams[teamId], players=team.players;
- for(const key of ['name','manualName']){
+ for(const key of ['name','manualName','camera']){
   const [x,y]=[players[a][key],players[b][key]];
   if(y===undefined)delete players[a][key];else players[a][key]=y;
   if(x===undefined)delete players[b][key];else players[b][key]=x;
@@ -313,6 +318,11 @@ function render(){if(!draft)return;
  $('#vision').hidden=tab!=='vision'; if(tab==='vision')window.dispatchEvent(new Event('vision-open'));
  const teamPanels=fn=>`<div class="two-col">${['blue','red'].map(side=>{let id=draft.sides[side],t=draft.teams[id];return `<article class="panel ${side}"><div class="panel-heading"><h2>${esc(t.name)}</h2><span class="badge">${side.toUpperCase()} / TEAM ${id.toUpperCase()}</span></div>${fn(t,id)}</article>`;}).join('')}</div>`;
  let html='';
+ if(tab==='cameras')html=`<article class="panel"><h2>カメラ</h2>
+  <p class="hint">VDO.Ninja の視聴URLを設定します。試合中のプレビューで、両チームのカメラが10秒ごとにロール順で切り替わります。</p>
+  <div class="two-col">${Array.from({length:Cameras.count},(_,index)=>`<label>カメラ ${index+1}
+   <input type="url" data-camera-url="${index}" maxlength="2048" value="${esc(draft.cameras?.[index]??'')}"
+    placeholder="https://vdo.ninja/?view=…"></label>`).join('')}</div></article>`;
  if(tab==='bgm')html=renderBgmControls();
  if(tab==='slide'||tab==='waiting')html=Intermission.editor(tab,draft.intermission??Intermission.defaults());
  if(tab==='teams') html=`<article class="panel"><h2>VS画面</h2><div class="two-col">${field('DAYNAME','dayName',draft.dayName)}${field('MATCHNAME','matchName',draft.matchName)}</div></article>
@@ -339,6 +349,15 @@ function updateTeamTag(input){
 $('#editor').addEventListener('compositionend',e=>updateTeamTag(e.target));
 $('#editor').addEventListener('input',e=>{
  const input=e.target;
+ if(input.dataset.cameraUrl!==undefined){
+  const value=input.value.trim();
+  input.setCustomValidity(!value||Cameras.viewerUrl(value)?'':'VDO.Ninja の視聴URLを入力してください。');
+  if(input.validity.valid){
+   (draft.cameras??=Array(Cameras.count).fill(''))[Number(input.dataset.cameraUrl)]=value;
+   changed();
+  }
+  return;
+ }
  if(input.dataset.rosterIndex!==undefined){
   const preset=TeamDisplay.findPreset(rosterTag);
   const index=Number(input.dataset.rosterIndex);
@@ -368,6 +387,15 @@ $('#editor').addEventListener('input',e=>{
 });
 $('#editor').addEventListener('input',e=>{const path=e.target.dataset.path;if(!path)return;let v=e.target.type==='checkbox'?e.target.checked:e.target.value;if(e.target.type==='number'){if(!e.target.checkValidity())return;v=v===''&&!path.startsWith('intermission.')?null:Number(v);}if(path==='winner'&&v==='')v=null;assign(path,v);changed();});
 $('#editor').addEventListener('change',async e=>{
+ const cameraPath=e.target.dataset.cameraPlayer;
+ if(cameraPath){
+  const [team,index]=cameraPath.split('.');
+  const player=draft.teams[team].players[index];
+  if(e.target.value)player.camera=Number(e.target.value);
+  else delete player.camera;
+  changed();
+  return;
+ }
  if(e.target.id==='roster-team'){
   rosterTag=e.target.value;
   render();
@@ -417,7 +445,7 @@ $('#editor').addEventListener('change',async e=>{
   Object.assign(team,{name:preset.name,tag:preset.tag,logo:preset.logo});
   if(!sameTeam){
    team.playerProfile={tag:preset.tag,slots:Array(5).fill(null)};
-   team.players.forEach(player=>{player.name='';delete player.manualName;});
+   team.players.forEach(player=>{player.name='';delete player.manualName;delete player.camera;});
   }
   rosterTag=preset.tag;
   changed();
@@ -491,6 +519,8 @@ $('#editor').addEventListener('change',async e=>{
  if(e.target.id==='import'){const f=e.target.files[0];if(!f)return;try{if(f.size>7000000)throw Error();const s=JSON.parse(await f.text());validateImport(s);if(!await confirmAction('現在の下書きを読み込んだデータで置き換えますか？'))return;draft=s;resetDraftControls();draft.effect=null;changed();render();message('プレビューへ読み込みました。本番は変更していません。');}catch{message('対応する保存JSONではありません。',true);}}
 });
 function validateImport(s){
+ if(s?.cameras!==undefined&&(!Array.isArray(s.cameras)||s.cameras.length!==Cameras.count||
+    s.cameras.some(url=>typeof url!=='string'||url.length>2048||(url&&!Cameras.viewerUrl(url)))))throw Error();
  const validName=value=>typeof value==='string'&&value.length<=100;
  if(s?.rosters!==undefined&&(!s.rosters||Array.isArray(s.rosters)||typeof s.rosters!=='object'||
     Object.entries(s.rosters).some(([tag,names])=>!TeamDisplay.validTag(tag)||!Array.isArray(names)||
@@ -500,6 +530,8 @@ function validateImport(s){
   const profile=team?.playerProfile;
   if(profile!==undefined&&(!profile||!TeamDisplay.validTag(profile.tag)||!TeamDisplay.validSlots(profile.slots)))throw Error();
   if(Array.isArray(team?.players)&&team.players.some(player=>player?.manualName!==undefined&&typeof player.manualName!=='boolean'))throw Error();
+  if(Array.isArray(team?.players)&&team.players.some(player=>player?.camera!==undefined&&
+    (!Number.isInteger(player.camera)||player.camera<1||player.camera>Cameras.count)))throw Error();
  }
  if(s?.bgm!==undefined&&(!s.bgm||Array.isArray(s.bgm)||typeof s.bgm!=='object'||
     Object.entries(s.bgm).some(([scene,track])=>!Object.hasOwn(sceneLabels,scene)||!track||

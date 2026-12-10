@@ -7,6 +7,30 @@
   pointer-events: none;
 }
 
+.game-hud-panels {
+  position: absolute;
+  inset: 0;
+}
+
+.camera-panel { position: relative; width: 100%; height: 100%; }
+.camera-videos { position: absolute; inset: 0 0 42px; overflow: hidden; }
+.camera-videos iframe { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
+.camera-videos iframe.camera-active { opacity: 1; }
+.camera-caption {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 42px;
+  padding: 0 12px;
+  background: #584F37;
+  color: #fff3df;
+  font: 700 18px/1 var(--font-body), sans-serif;
+}
+.camera-role { color: #f3d47d; flex: 0 0 37px; font: 700 18px/1 var(--font-display), sans-serif; }
+.camera-player { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 .hud-backplate {
   position: absolute;
   top: 0;
