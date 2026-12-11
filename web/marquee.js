@@ -3,7 +3,7 @@ const Marquee = (() => {
  const selector=[
   '.camera-player','.hud-identity > span:not(.team-logo)','.objective-team > span:not(.team-logo)',
   '.player-nameplate > span','.draft-identity strong','.draft-identity > span:not(.logo)',
-  '.draft-player > span','.draft-announcement > *','.result-name','.result-cell small','.result-cell span',
+  '.draft-player > span','.draft-announcement > *','.result-name','.result-cell > small','.result-cell > span',
   '.result-event','.vs-match-labels > div',
  ].join(',');
  const hold=1400, fade=350, speed=45;
@@ -44,8 +44,9 @@ const Marquee = (() => {
   queued=false;
   if(!root)return;
   for(const el of root.querySelectorAll(selector)){
-   // Descendant selectors can match the span created by a previous scan.
-   if(!el.classList.contains('marquee-in'))fit(el);
+   // ラッパー自身や、そのラッパー内の要素は対象外（入れ子の無限生成を防ぐ）。
+   if(el.closest('.marquee-in'))continue;
+   fit(el);
   }
  }
  function queue(){
