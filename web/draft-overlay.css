@@ -390,7 +390,10 @@
   left: 840px;
   width: 240px;
   height: 150px;
-  background: url("/draft-figma/ban-panel.png") center / 100% 100% no-repeat;
+  /* ban-panel.png is exported at 241x151: its last column and row are
+     semi-transparent edge fringe. Draw it at 1:1 from the top-left so the
+     fringe is clipped and the 240x150 panel is not resampled. */
+  background: url("/draft-figma/ban-panel.png") left top / 241px 151px no-repeat;
 }
 .draft-ban-phase img {
   position: absolute;
