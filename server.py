@@ -43,6 +43,7 @@ BGM_DIR = ROOT / 'data' / 'bgm'
 BGM_TYPES = {'.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4'}
 BGM_FILE = re.compile(r'[a-f0-9]{64}\.(?:mp3|wav|ogg|m4a)')
 BGM_LIMIT = 150 * 1024 * 1024
+DRAFT_SFX = {'draft-ban.mp3': 'BAN選択時の効果音', 'draft-pick.mp3': 'PICK選択時の効果音'}
 TEAM_PRESETS_DIR = ROOT / 'assets' / 'team-presets'
 TEAM_PRESET_LOGO = re.compile(r'/team-presets/([A-Za-z0-9]{1,5}\.png)')
 TEAM_PRESET_TAG = re.compile(r'[A-Za-z0-9]{1,5}')
@@ -236,6 +237,8 @@ def validate(state):
     string(state['cover']['subtitle'])
     if 'intermission' in state:
         validate_intermission(state['intermission'])
+    if 'draftSound' in state and type(state['draftSound']) is not bool:
+        raise ValueError('BAN / PICKの効果音設定が不正です')
     bgm = state.get('bgm', {})
     if not isinstance(bgm, dict) or bgm.keys() - ({*SCENES, 'cover'} - {'off'}):
         raise ValueError('BGMのシーン設定が不正です')
@@ -375,6 +378,11 @@ def handler_for(store, demo_store=None):
                 return self.reply(404, {'error': 'Not found'})
             if route.startswith('/bgm/'):
                 return self.send_bgm(route.removeprefix('/bgm/'))
+            if route.startswith('/sfx/'):
+                name = route.removeprefix('/sfx/')
+                if name in DRAFT_SFX:
+                    return self.reply(200, (ROOT / 'web' / 'sfx' / name).read_bytes(), 'audio/mpeg')
+                return self.reply(404, {'error': 'Not found'})
             if route.startswith('/wait-assets/'):
                 name = route.removeprefix('/wait-assets/')
                 if name in WAIT_ASSETS:

@@ -542,6 +542,7 @@ function validateImport(s){
  if(s?.bgm!==undefined&&(!s.bgm||Array.isArray(s.bgm)||typeof s.bgm!=='object'||
     Object.entries(s.bgm).some(([scene,track])=>scene==='off'||!Object.hasOwn(sceneLabels,scene)||!track||
      typeof track.name!=='string'||track.name.length>160||typeof track.file!=='string'||!bgmFilePattern.test(track.file))))throw Error();
+ if(s?.draftSound!==undefined&&typeof s.draftSound!=='boolean')throw Error();
  if(s?.intermission!==undefined&&!Intermission.valid(s.intermission))throw Error();
  if(s?.sponsors!==undefined&&(!Array.isArray(s.sponsors)||s.sponsors.length>sponsorCountLimit||
     s.sponsors.some(image=>typeof image!=='string'||!/^data:image\/(png|jpeg|webp);base64,/.test(image))||

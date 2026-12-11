@@ -49,6 +49,13 @@ function lastDraftTurn(state){
  const flow=state?.draftFlow;
  return flow?.enabled?Champions.order(state)[flow.last??flow.step-1]:null;
 }
+// True when the newest confirmed BAN/PICK differs from the previous render (a new selection to announce).
+function draftTurnRevealed(state,previous){
+ const last=lastDraftTurn(state);
+ const champion=last?Champions.get(state,last):'';
+ const previousLast=lastDraftTurn(previous);
+ return Boolean(previous&&champion&&(previousLast!==last||Champions.get(previous,previousLast)!==champion));
+}
 function renderChampionDraft(state,previous){
  const flow=state.draftFlow;
  const order=Champions.order(state);
@@ -57,8 +64,7 @@ function renderChampionDraft(state,previous){
  const focus=last??(flow?.enabled?order[0]:null);
  const team=focus&&state.teams[state.sides[focus.side]];
  const champion=last?Champions.get(state,last):'';
- const previousLast=lastDraftTurn(previous);
- const revealCenter=previous&&champion&&(previousLast!==last||Champions.get(previous,previousLast)!==champion);
+ const revealCenter=draftTurnRevealed(state,previous);
  const complete=flow?.enabled&&flow.step===order.length;
  const finishDelay=complete&&Number.isFinite(flow.completedAt)
   ? Math.max(-3000,flow.completedAt+3000-Date.now()) : -3000;
@@ -404,6 +410,7 @@ function render(s) {
  else if(s.scene==='draft'){
   const sameDraft=previous?.scene==='draft'&&previous.matchId===s.matchId&&previous.sides.blue===s.sides.blue;
   sceneContent.innerHTML=renderChampionDraft(s,sameDraft?previous:null);
+  if(sameDraft&&draftTurnRevealed(s,previous))playDraftSfx(lastDraftTurn(s).kind,s.draftSound!==false);
   fitDraftTags();
   for(const slot of sceneContent.querySelectorAll('[data-reveal="pending"]'))playDraftReveal(slot);
  }
@@ -506,6 +513,14 @@ function syncOutputBgm(state){
  playOutputBgm();
 }
 if(outputBgm)addEventListener('pointerdown',playOutputBgm);
+// BAN / PICK selection sound effects. Played only on the live output, never in the draft preview.
+const draftSfx=!previewMode&&parent===window?{ban:new Audio('/sfx/draft-pick.mp3'),pick:new Audio('/sfx/draft-ban.mp3')}:null;
+function playDraftSfx(kind,enabled){
+ const sound=draftSfx?.[kind];
+ if(!sound||!enabled)return;
+ sound.currentTime=0;
+ sound.play().catch(()=>{});
+}
 setInterval(tick,100);
 if(previewMode) addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==parent)return;

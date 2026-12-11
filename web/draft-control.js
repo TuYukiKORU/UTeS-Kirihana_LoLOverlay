@@ -150,7 +150,9 @@ function renderDraftControls(){
  const setup=`<label>先攻<select id="draft-first-side">${['blue','red'].map(side=>`
   <option value="${side}" ${side===firstSide?'selected':''}>${side==='blue'?'青側':'赤側'} · ${esc(draft.teams[draft.sides[side]].name)}</option>`).join('')}</select></label>
   <div class="button-row"><button type="button" data-draft-command="start">${guided?'下書きの進行を最初からやり直す':'下書きでドラフトを開始'}</button></div>`;
+ const soundOn=draft.draftSound!==false;
  return `<article class="panel draft-desk">
+  <div class="button-row draft-sound-toggle"><button type="button" data-draft-command="sound" aria-pressed="${soundOn}">BAN / PICK効果音: ${soundOn?'ON':'OFF'}</button><span class="hint">ONの間、本番画面でBAN・PICKが確定するたびに効果音を鳴らします（反映が必要）。</span></div>
   <div class="panel-heading"><h2>BAN / PICK</h2><button type="button" class="danger" data-draft-command="reset">BAN / PICKをリセット</button></div>
   ${guided?'':`<section class="draft-setup">${setup}</section>`}
   <div class="draft-status">
@@ -260,6 +262,11 @@ $('#editor').addEventListener('click',async event=>{
   render();
   break;
  }
+ case 'sound':
+  draft.draftSound=draft.draftSound===false;
+  changed();
+  render();
+  break;
  case 'current': selectDraftStep(next); break;
  case 'confirm':
   if(!draft.draftFlow?.enabled||index!==next||!step||!Champions.get(choices,step))return;
