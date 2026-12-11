@@ -394,7 +394,7 @@ function render(s) {
   resultShownAt=performance.now();
  }
  current=s; applyLayout(s.layout); const blue=s.teams[s.sides.blue],red=s.teams[s.sides.red];
- if(!s.cover.visible&&(s.scene==='slide'||s.scene==='waiting'))Intermission.render(sceneContent,s);
+ if(!s.cover.visible&&['slide','movie','waiting'].includes(s.scene))Intermission.render(sceneContent,s);
  else if(visibleScene(s)==='vs'){
   const now=performance.now();
   if(!previous||visibleScene(previous)!=='vs')vsShownAt=now;
@@ -415,7 +415,7 @@ function render(s) {
  updateSponsors(s);
  tick();
  if(s.cover.visible) sceneContent.insertAdjacentHTML('beforeend',`<div class="cover"><div class="cover-mark">Ⅱ</div><small>BROADCAST INTERMISSION</small><h1>${esc(s.cover.title)}</h1><p>${esc(s.cover.subtitle)}</p><div>${logo(blue)}<span>VS</span>${logo(red)}</div></div>`);
- if(s.demo&&!sceneContent.querySelector('.demo-stamp'))sceneContent.insertAdjacentHTML('beforeend','<div class="demo-stamp">EXHIBITION / 架空の試験データ</div>');
+ if(s.demo&&visibleScene(s)!=='off'&&!sceneContent.querySelector('.demo-stamp'))sceneContent.insertAdjacentHTML('beforeend','<div class="demo-stamp">EXHIBITION / 架空の試験データ</div>');
  if(artEnabled)applySceneArt();
 }
 function applySceneArt(){

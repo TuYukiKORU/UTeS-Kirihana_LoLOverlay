@@ -47,7 +47,7 @@ TEAM_PRESETS_DIR = ROOT / 'assets' / 'team-presets'
 TEAM_PRESET_LOGO = re.compile(r'/team-presets/([A-Za-z0-9]{1,5}\.png)')
 TEAM_PRESET_TAG = re.compile(r'[A-Za-z0-9]{1,5}')
 TEAM_ROSTER_SIZE = 8
-SCENES = ('game', 'draft', 'result', 'slide', 'waiting', 'vs')
+SCENES = ('game', 'draft', 'result', 'slide', 'movie', 'waiting', 'vs', 'off')
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -237,7 +237,7 @@ def validate(state):
     if 'intermission' in state:
         validate_intermission(state['intermission'])
     bgm = state.get('bgm', {})
-    if not isinstance(bgm, dict) or bgm.keys() - {*SCENES, 'cover'}:
+    if not isinstance(bgm, dict) or bgm.keys() - ({*SCENES, 'cover'} - {'off'}):
         raise ValueError('BGMのシーン設定が不正です')
     for track in bgm.values():
         if not isinstance(track, dict):
@@ -270,6 +270,11 @@ def validate_intermission(settings):
             raise ValueError('スライドまたは待機画面の設定が不正です')
 
     require(isinstance(settings, dict))
+    movie_url = settings.get('movieUrl', '')
+    require(isinstance(movie_url, str) and len(movie_url) <= 2048)
+    if movie_url:
+        parts = urlsplit(movie_url)
+        require(parts.scheme == 'https' and parts.netloc.lower() == urlsplit(SLIDE_ORIGIN).netloc)
     for key in ('slideProfile', 'waitingProfile'):
         profile = settings.get(key)
         require(isinstance(profile, str) and re.fullmatch(r'[a-zA-Z0-9_-]{0,100}', profile))

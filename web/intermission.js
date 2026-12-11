@@ -2,14 +2,15 @@ const Intermission = (() => {
  const statuses = {upcoming:'UPCOMING', 'in-progress':'IN PROGRESS', finished:'FINISHED'};
  const profilePattern = /^[a-zA-Z0-9_-]{0,100}$/;
  const defaults = () => ({
-  slideProfile:'komaba-day1', waitingProfile:'komaba-day1-waiting', interval:10,
+  slideProfile:'komaba-day1', movieUrl:'', waitingProfile:'komaba-day1-waiting', interval:10,
   duration:0, endsAt:0, hashtag:'#駒場杯2026', message:'でポストお願いします！',
   matches:Array.from({length:4}, () => ({enabled:false,left:'',right:'',time:'',score:'',details:'',status:'upcoming'}))
  });
 
  function valid(settings) {
   const string = value => typeof value==='string'&&value.length<=100;
-  return settings && ['slideProfile','waitingProfile'].every(key=>string(settings[key])&&profilePattern.test(settings[key])) &&
+  return settings && (settings.movieUrl===undefined||validMovieUrl(settings.movieUrl)) &&
+   ['slideProfile','waitingProfile'].every(key=>string(settings[key])&&profilePattern.test(settings[key])) &&
    ['hashtag','message'].every(key=>string(settings[key])) &&
    Object.entries({interval:3600,duration:5999,endsAt:1e15}).every(([key,limit])=>
     Number.isInteger(settings[key])&&settings[key]>=0&&settings[key]<=limit) &&
@@ -29,6 +30,10 @@ const Intermission = (() => {
 
  function editor(scene, settings) {
   const path = 'intermission.';
+  if(scene==='movie')return '<article class="panel"><h2>ムービー</h2>'+
+   '<label>ACCUP Slides の視聴URL<input type="url" id="movie-url" maxlength="2048" value="'+
+   esc(settings.movieUrl??'')+'" placeholder="https://accup-slides.kirihana.com/view?profile=…"></label>'+
+   '<p class="hint">登録したページを全画面で表示します。</p></article>';
   if(scene==='slide')return '<article class="panel"><h2>スライド</h2>'+
    field('ACCUP Slides のプロファイル名',path+'slideProfile',settings.slideProfile)+
    '<p class="hint">プレビューの「スライド」で全画面表示を確認できます。空欄にするとスライドを表示しません。</p></article>';
@@ -64,6 +69,14 @@ const Intermission = (() => {
   if(interval>0)url.searchParams.set('interval',interval);
   return url.href;
  }
+ function validMovieUrl(value){
+  if(value==='')return true;
+  if(typeof value!=='string'||value.length>2048)return false;
+  try{
+   const url=new URL(value);
+   return url.origin==='https://accup-slides.kirihana.com'&&!url.username&&!url.password;
+  }catch{return false;}
+ }
 
  function team(name, teams) {
   const preset=TeamDisplay.findPreset(name);
@@ -88,14 +101,16 @@ const Intermission = (() => {
 
  function render(surface, state) {
   const settings=state.intermission??defaults();
-  if(state.scene==='slide'){
+  if(state.scene==='slide'||state.scene==='movie'){
    let slide=surface.querySelector('.slide-scene');
    if(!slide){
     slide=document.createElement('div');
     slide.className='slide-scene';
     surface.replaceChildren(slide);
    }
-   renderSlide(slide,slideUrl(settings.slideProfile),'スライド');
+   const movie=state.scene==='movie';
+   const url=movie?(validMovieUrl(settings.movieUrl)?settings.movieUrl:''):slideUrl(settings.slideProfile);
+   renderSlide(slide,url,movie?'ムービー':'スライド');
    return;
   }
   let root=surface.querySelector('.intermission-scene');
@@ -133,5 +148,5 @@ const Intermission = (() => {
   const label=[Math.floor(seconds/60),seconds%60].map(value=>String(value).padStart(2,'0')).join(':');
   if(clock.textContent!==label)clock.textContent=label;
  }
- return {defaults,valid,editor,render,tick};
+ return {defaults,valid,validMovieUrl,editor,render,tick};
 })();

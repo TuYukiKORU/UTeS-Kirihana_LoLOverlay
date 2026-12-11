@@ -9,8 +9,8 @@ const sponsorCountLimit=20;
 const tournamentLogoFileLimit=1_000_000;
 const tournamentLogoDataLimit=4*Math.ceil(tournamentLogoFileLimit/3)+'data:image/jpeg;base64,'.length;
 const imageTypes=['image/png','image/jpeg','image/webp'];
-const sceneLabels={vs:'VS',draft:'BAN / PICK',game:'試合中',result:'試合結果',cover:'中断',slide:'スライド',waiting:'待機画面'};
-const sceneTabs={vs:'teams',draft:'draft',game:'match',result:'result',cover:'cover',slide:'slide',waiting:'waiting'};
+const sceneLabels={vs:'VS',draft:'BAN / PICK',game:'試合中',result:'試合結果',cover:'中断',slide:'スライド',movie:'ムービー',waiting:'待機画面',off:'オーバーレイOFF'};
+const sceneTabs={vs:'teams',draft:'draft',game:'match',result:'result',cover:'cover',slide:'slide',movie:'movie',waiting:'waiting'};
 const bgmFilePattern=/^[a-f0-9]{64}\.(?:mp3|wav|ogg|m4a)$/;
 const bgmPreview=createBgmPlayer();
 let bgmScene='waiting';
@@ -282,7 +282,7 @@ function renderBgmControls(){
  const fileOptions=[...tracks].map(([file,name])=>
   '<option value="'+esc(file)+'" '+(file===track?.file?'selected':'')+'>'+esc(name)+'</option>').join('');
  return '<article class="panel"><h2>シーン別BGM</h2><label>シーン<select id="bgm-scene">'+
-  Object.entries(sceneLabels).map(([scene,label])=>'<option value="'+scene+'" '+
+  Object.entries(sceneLabels).filter(([scene])=>scene!=='off').map(([scene,label])=>'<option value="'+scene+'" '+
    (scene===bgmScene?'selected':'')+'>'+label+'</option>').join('')+'</select></label>'+
   '<label>音楽<select id="bgm-track" '+(bgmUploadPending?'disabled':'')+'><option value="">音楽なし</option>'+
   fileOptions+'</select></label><label>音楽ファイル<input id="bgm-file" type="file" accept=".mp3,.wav,.ogg,.m4a" '+
@@ -324,7 +324,7 @@ function render(){if(!draft)return;
    <input type="url" data-camera-url="${index}" maxlength="2048" value="${esc(draft.cameras?.[index]??'')}"
     placeholder="https://vdo.ninja/?view=…"></label>`).join('')}</div></article>`;
  if(tab==='bgm')html=renderBgmControls();
- if(tab==='slide'||tab==='waiting')html=Intermission.editor(tab,draft.intermission??Intermission.defaults());
+ if(['slide','movie','waiting'].includes(tab))html=Intermission.editor(tab,draft.intermission??Intermission.defaults());
  if(tab==='teams') html=`<article class="panel"><h2>VS画面</h2><div class="two-col">${field('DAYNAME','dayName',draft.dayName)}${field('MATCHNAME','matchName',draft.matchName)}</div></article>
  <div class="toolbar"><p>ロール（TOP〜SUP）は固定で、PICK順もこの順番です。選手カード（⠿）をドラッグすると選手が入れ替わり、控えの選手は枠へドラッグして割り当てます。</p><button data-action="swap">Blue / Red を交換</button></div>`+teamPanels((t,id)=>`${teamPresetField(id)}${field('チーム名',`teams.${id}.name`,t.name)}${teamLogoFields(t,id)}<div class="players" id="lineup-${id}">${lineupFields(t,id)}</div>`)+rosterEditor();
  if(tab==='match') html=teamPanels((t,id)=>`${teamPresetField(id)}${field('キル数',`teams.${id}.kills`,t.kills,'number')}${field('チーム合計ゴールド',`teams.${id}.gold`,t.gold,'number')}`)+`<article class="panel"><h2>オブジェクト獲得</h2><div class="two-col"><label>獲得チーム<select id="objective-team">${Object.entries(teamOptions()).map(([id,n])=>`<option value="${id}" ${id===objectiveTeam?'selected':''}>${esc(n)}</option>`).join('')}</select></label><label>種類<select id="objective-kind">${Object.entries(objects).map(([id,n])=>`<option value="${id}" ${id===objectiveKind?'selected':''}>${n}</option>`).join('')}</select></label></div><div class="button-row"><button data-action="effect">演出をプレビュー</button><button data-action="record">取得を記録（下書き）</button><button data-action="stop">演出を終了</button></div><p class="hint">演出は6秒間。再生だけでは取得数を加算しません。本番反映時に演出が始まります。</p><ul class="events">${draft.events.map(e=>`<li><span>${esc(draft.teams[e.team].name)} · ${objects[e.kind]}</span><button data-action="delete-event" data-id="${esc(e.id)}">取消</button></li>`).join('')||'<li>取得記録なし</li>'}</ul></article>`;
@@ -349,6 +349,12 @@ function updateTeamTag(input){
 $('#editor').addEventListener('compositionend',e=>updateTeamTag(e.target));
 $('#editor').addEventListener('input',e=>{
  const input=e.target;
+ if(input.id==='movie-url'){
+  const value=input.value.trim();
+  input.setCustomValidity(Intermission.validMovieUrl(value)?'':'ACCUP Slides の視聴URLを入力してください。');
+  if(input.validity.valid){assign('intermission.movieUrl',value);changed();}
+  return;
+ }
  if(input.dataset.cameraUrl!==undefined){
   const value=input.value.trim();
   input.setCustomValidity(!value||Cameras.viewerUrl(value)?'':'VDO.Ninja の視聴URLを入力してください。');
@@ -534,7 +540,7 @@ function validateImport(s){
     (!Number.isInteger(player.camera)||player.camera<1||player.camera>Cameras.count)))throw Error();
  }
  if(s?.bgm!==undefined&&(!s.bgm||Array.isArray(s.bgm)||typeof s.bgm!=='object'||
-    Object.entries(s.bgm).some(([scene,track])=>!Object.hasOwn(sceneLabels,scene)||!track||
+    Object.entries(s.bgm).some(([scene,track])=>scene==='off'||!Object.hasOwn(sceneLabels,scene)||!track||
      typeof track.name!=='string'||track.name.length>160||typeof track.file!=='string'||!bgmFilePattern.test(track.file))))throw Error();
  if(s?.intermission!==undefined&&!Intermission.valid(s.intermission))throw Error();
  if(s?.sponsors!==undefined&&(!Array.isArray(s.sponsors)||s.sponsors.length>sponsorCountLimit||
@@ -620,7 +626,7 @@ $('#scene-picker').addEventListener('click',event=>{
   if(scene!=='cover')draft.scene=scene;
   changed();
  }
- if(tab!==sceneTabs[scene]){
+ if(sceneTabs[scene]&&tab!==sceneTabs[scene]){
   setTab(sceneTabs[scene]);
   if($('#tabs').getBoundingClientRect().top<$('.publish-bar').getBoundingClientRect().bottom){
    $('#tabs').scrollIntoView({block:'start'});
