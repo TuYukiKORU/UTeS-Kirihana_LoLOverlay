@@ -42,7 +42,7 @@ WAIT_ASSETS = {'divider.svg': 'image/svg+xml', 'chevrons.svg': 'image/svg+xml',
 BGM_DIR = ROOT / 'data' / 'bgm'
 BGM_TYPES = {'.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg', '.m4a': 'audio/mp4'}
 BGM_FILE = re.compile(r'[a-f0-9]{64}\.(?:mp3|wav|ogg|m4a)')
-BGM_LIMIT = 100 * 1024 * 1024
+BGM_LIMIT = 150 * 1024 * 1024
 TEAM_PRESETS_DIR = ROOT / 'assets' / 'team-presets'
 TEAM_PRESET_LOGO = re.compile(r'/team-presets/([A-Za-z0-9]{1,5}\.png)')
 TEAM_PRESET_TAG = re.compile(r'[A-Za-z0-9]{1,5}')
@@ -293,7 +293,7 @@ def validate_intermission(settings):
 
 def store_bgm(stream, length, extension):
     if extension not in BGM_TYPES or not 0 < length <= BGM_LIMIT:
-        raise ValueError('MP3・WAV・OGG・M4Aの100 MiB以下のファイルを選択してください')
+        raise ValueError('MP3・WAV・OGG・M4Aの150 MiB以下のファイルを選択してください')
     BGM_DIR.mkdir(parents=True, exist_ok=True)
     temporary = BGM_DIR / (uuid.uuid4().hex + '.tmp')
     digest = hashlib.sha256()

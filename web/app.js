@@ -289,14 +289,14 @@ function renderBgmControls(){
   (bgmUploadPending?'disabled':'')+'></label><div class="button-row">'+
   '<button data-action="play-bgm" '+(track?'':'disabled')+'>BGMを試聴</button>'+
   '<button data-action="stop-bgm">試聴を停止</button></div>'+
-  '<p class="hint">MP3 / WAV / OGG / M4A、100 MiB以下。本番へ反映後、設定したシーンでループ再生します。</p></article>';
+  '<p class="hint">MP3 / WAV / OGG / M4A、150 MiB以下。本番へ反映後、設定したシーンでループ再生します。</p></article>';
 }
 
 async function uploadBgm(file, scene) {
  if(!file||bgmUploadPending)return;
  const extension=file.name.match(/\.(mp3|wav|ogg|m4a)$/i)?.[0].toLowerCase();
- if(!extension||!file.size||file.size>100*1024*1024){
-  message('MP3・WAV・OGG・M4Aの100 MiB以下のファイルを選択してください。',true);
+ if(!extension||!file.size||file.size>150*1024*1024){
+  message('MP3・WAV・OGG・M4Aの150 MiB以下のファイルを選択してください。',true);
   return;
  }
  const editedDraft=draft;
