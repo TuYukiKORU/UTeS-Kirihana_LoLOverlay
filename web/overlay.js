@@ -514,7 +514,7 @@ function syncOutputBgm(state){
 }
 if(outputBgm)addEventListener('pointerdown',playOutputBgm);
 // BAN / PICK selection sound effects. Played only on the live output, never in the draft preview.
-const draftSfx=!previewMode&&parent===window?{ban:new Audio('/sfx/draft-pick.mp3'),pick:new Audio('/sfx/draft-ban.mp3')}:null;
+const draftSfx=!previewMode&&parent===window?{ban:new Audio('/sfx/draft-ban.mp3'),pick:new Audio('/sfx/draft-pick.mp3')}:null;
 function playDraftSfx(kind,enabled){
  const sound=draftSfx?.[kind];
  if(!sound||!enabled)return;
