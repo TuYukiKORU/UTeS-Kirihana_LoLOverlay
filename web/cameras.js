@@ -21,8 +21,10 @@ const Cameras = (() => {
  function update(panel,state,role,side){
   const team=state.teams[state.sides[side]];
   const urlAt=index=>viewerUrl(state.cameras?.[number(team.players[index],index,side)-1]);
+  const count=TeamDisplay.roles.length;
   const active=urlAt(role);
-  const wanted=new Set([active,urlAt((role+1)%TeamDisplay.roles.length)].filter(Boolean));
+  // 現在・次・そのさらに次の3つを読み込んだまま保持する。次のロールは切り替え前に読み終えておく。
+  const wanted=new Set([active,urlAt((role+1)%count),urlAt((role+2)%count)].filter(Boolean));
   const videos=panel.querySelector('.camera-videos');
   for(const frame of [...videos.children]){
    if(!wanted.has(frame.src))frame.remove();
