@@ -182,11 +182,11 @@ let cameraMarkupId=0, cameraStartedAt=0, cameraRole=-1;
 function renderGame(blue,red,coverVisible){
  const id='camera-panels-'+(++cameraMarkupId);
  const sides=[
-  // 左右は x=960 で完全対称。上辺は同じ y=848、内側の角は HUD バックプレートと同じ面取り。
-  {side:'blue',x:310,width:287,path:'M310 848 H577 C578.6 858.4 586.6 866.4 597 868 V1080 H310 Z',
-   inner:'M315 853 H572 C573.6 862.4 580.6 870.4 591 873 V1075 H315 Z'},
-  {side:'red',x:1323,width:287,path:'M1610 848 H1343 C1341.4 858.4 1333.4 866.4 1323 868 V1080 H1610 Z',
-   inner:'M1605 853 H1348 C1346.4 862.4 1339.4 870.4 1329 873 V1075 H1605 Z'},
+  // 横幅は左右で異なるのが仕様。上辺 y=848・下辺 y=1078 で高さを揃え、内側の切り欠きの半径は 15px。
+  {side:'blue',x:308,width:291,path:'M310 848 H582 C583.2 855.8 589.2 861.8 597 863 V1078 H310 Z',
+   inner:'M315 853 H577 C578.2 860.8 584.2 866.8 592 868 V1073 H315 Z'},
+  {side:'red',x:1335,width:307,path:'M1352 848 H1640 V1078 H1337 V863 C1344.8 861.8 1350.8 855.8 1352 848 Z',
+   inner:'M1635 853 H1357 C1355.8 860.8 1349.8 866.8 1342 868 V1073 H1635 Z'},
  ];
  return `<div class="game-hud">
   <svg class="game-hud-panels" width="1920" height="1080" viewBox="0 0 1920 1080" aria-hidden="true">
