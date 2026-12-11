@@ -85,6 +85,14 @@
   background-clip: text;
 }
 
+/* Marquee 適用後は親の background-clip:text が子の文字も二重に描くため、グラデーションは内側にだけ持たせる */
+.hud-identity > span.marquee:not(.team-logo) { background: none; }
+.hud-identity > span.marquee:not(.team-logo) > .marquee-in {
+  color: transparent;
+  background: linear-gradient(white, #ccc);
+  background-clip: text;
+}
+
 .player-name-overlay {
   position: absolute;
   inset: 0;

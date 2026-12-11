@@ -57,6 +57,13 @@
   background-clip: text;
   color: transparent;
 }
+/* Marquee 適用後は親の background-clip:text が子の文字も二重に描き、上に断片が出る。グラデーションは内側の .marquee-in にだけ持たせる */
+.result-name.marquee { background: none; }
+.result-name .marquee-in {
+  background: linear-gradient(white,#ccc);
+  background-clip: text;
+  color: transparent;
+}
 .result-logo, .figma-result .result-logo .team-logo { width: 112.874px; height: 112.874px; flex: none; }
 .result-logo img { object-fit: cover; }
 .result-win, .result-clock {
