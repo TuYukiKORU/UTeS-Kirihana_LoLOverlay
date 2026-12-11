@@ -346,10 +346,11 @@ function mountScene(opacity='') {
  sceneLayer=sceneTemplate.content.firstElementChild.cloneNode(true);
  sceneLayer.style.opacity=opacity;
  sceneContent=sceneLayer.querySelector('.scene-content');
- Marquee.observe(sceneContent);
  sponsorBanner=sceneLayer.querySelector('.sponsor-banner');
  sponsorSlides=sceneLayer.querySelector('.sponsor-slides');
  effectSlot=sceneLayer.querySelector('.effect-slot');
+ // オブジェクティブ通知（.effect-slot）の名前も対象にするため、レイヤー全体を監視する。
+ Marquee.observe(sceneLayer);
  clearInterval(sponsorTimer);
  sponsorImages=[];
  effectKey=null;

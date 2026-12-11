@@ -7,6 +7,7 @@ const Marquee = (() => {
   '.result-event','.vs-match-labels > div',
  ].join(',');
  const hold=1400, fade=350, speed=45;
+ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
  let root=null, observer=null, queued=false;
  function inner(el){
   let box=el.firstElementChild;
@@ -27,7 +28,7 @@ const Marquee = (() => {
   if(box._key===key)return;
   box._key=key;
   box.getAnimations().forEach(a=>a.cancel());
-  if(!key||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  if(!key||reducedMotion.matches)return;
   const move=distance/speed*1000, total=hold+move+hold+fade*2;
   const at=ms=>ms/total, x=px=>`translateX(${px}px)`;
   box.animate([
@@ -54,10 +55,28 @@ const Marquee = (() => {
   queued=true;
   requestAnimationFrame(scan);
  }
+ // 対象の名前に関わる変更だけで再計測する。カウントアップや時計など、
+ // 対象外の文字が毎フレーム書き換わっても幅の測り直しは走らせない。
+ function relevant(record){
+  const target=record.target.nodeType===Node.ELEMENT_NODE?record.target:record.target.parentElement;
+  if(record.type==='characterData')return Boolean(target?.closest(selector));
+  for(const node of record.addedNodes){
+   if(node.nodeType!==Node.ELEMENT_NODE){
+    if(target?.closest(selector))return true;
+    continue;
+   }
+   if(node.classList.contains('marquee-in'))continue; // fit() 自身が差し込んだラッパー
+   if(node.matches(selector)||node.querySelector(selector))return true;
+  }
+  return false;
+ }
+ function changed(records){
+  if(records.some(relevant))queue();
+ }
  function observe(target){
   observer?.disconnect();
   root=target;
-  observer??=new MutationObserver(queue);
+  observer??=new MutationObserver(changed);
   observer.observe(root,{childList:true,subtree:true,characterData:true});
   queue();
  }
