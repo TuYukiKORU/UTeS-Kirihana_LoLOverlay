@@ -3,7 +3,7 @@ const Marquee = (() => {
  const selector=[
   '.camera-player','.hud-identity > span:not(.team-logo)','.objective-team > span:not(.team-logo)',
   '.player-nameplate > span','.draft-identity strong','.draft-identity > span:not(.logo)',
-  '.draft-player span','.draft-announcement > *','.result-name','.result-cell small','.result-cell span',
+  '.draft-player > span','.draft-announcement > *','.result-name','.result-cell small','.result-cell span',
   '.result-event','.vs-match-labels > div',
  ].join(',');
  const hold=1400, fade=350, speed=45;
@@ -43,7 +43,10 @@ const Marquee = (() => {
  function scan(){
   queued=false;
   if(!root)return;
-  for(const el of root.querySelectorAll(selector))fit(el);
+  for(const el of root.querySelectorAll(selector)){
+   // Descendant selectors can match the span created by a previous scan.
+   if(!el.classList.contains('marquee-in'))fit(el);
+  }
  }
  function queue(){
   if(queued)return;
