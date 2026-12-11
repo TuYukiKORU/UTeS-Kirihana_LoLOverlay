@@ -377,6 +377,11 @@ def handler_for(store, demo_store=None):
                 return self.reply(404, {'error': 'Not found'})
             if route == '/state':
                 return self.reply(200, store.read())
+            if route.startswith('/role-icons/'):
+                name = route.removeprefix('/role-icons/')
+                if name in ('top.png', 'jungle.png', 'mid.png', 'bot.png', 'support.png'):
+                    return self.reply(200, (ROOT / 'assets' / 'roles' / name).read_bytes(), 'image/png')
+                return self.reply(404, {'error': 'Not found'})
             if route.startswith('/game-figma/'):
                 name = route.removeprefix('/game-figma/')
                 if name in GAME_FIGMA_ASSETS:
@@ -452,6 +457,7 @@ def handler_for(store, demo_store=None):
                      '/champions.js': ('champions.js', 'text/javascript; charset=utf-8'),
                      '/team-display.js': ('team-display.js', 'text/javascript; charset=utf-8'),
                      '/cameras.js': ('cameras.js', 'text/javascript; charset=utf-8'),
+                     '/marquee.js': ('marquee.js', 'text/javascript; charset=utf-8'),
                      '/draft-overlay.css': ('draft-overlay.css', 'text/css; charset=utf-8'),
                      '/result-overlay.css': ('result-overlay.css', 'text/css; charset=utf-8'),
                      '/game-overlay.css': ('game-overlay.css', 'text/css; charset=utf-8'),

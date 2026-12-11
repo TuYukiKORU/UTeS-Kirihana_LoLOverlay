@@ -21,15 +21,17 @@
   inset: auto 0 0;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
   height: 42px;
-  padding: 0 12px;
-  background: #584F37;
+  padding: 0 14px 0 12px;
+  background: linear-gradient(#5E5331, #463D28);
+  box-shadow: inset 0 1px 0 #d8bd7a55;
   color: #fff3df;
-  font: 700 18px/1 var(--font-body), sans-serif;
+  font: 700 18px/1.4 var(--font-body), sans-serif;
 }
-.camera-role { color: #f3d47d; flex: 0 0 37px; font: 700 18px/1 var(--font-display), sans-serif; }
-.camera-player { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.camera-role-icon { flex: none; width: 26px; height: 26px; object-fit: contain; filter: drop-shadow(0 1px 1px #0008); }
+.camera-role { color: #f3d47d; flex: none; font: 700 18px/1.4 var(--font-display), sans-serif; }
+.camera-player { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; line-height: 1.4; padding-bottom: 1px; }
 
 .hud-backplate {
   position: absolute;
@@ -216,4 +218,17 @@
 .objective-description {
   margin: 0;
   font: 500 19px var(--font-body);
+}
+
+/* はみ出す名前は省略せず Marquee（marquee.js）でスクロール表示する */
+.marquee { text-overflow: clip !important; overflow: hidden; }
+.marquee-in {
+  display: inline-block;
+  white-space: nowrap;
+  padding-bottom: .12em; /* g などの下端が切れないように */
+  background: inherit;
+  -webkit-background-clip: inherit;
+  background-clip: inherit;
+  color: inherit;
+  will-change: transform, opacity;
 }

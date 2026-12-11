@@ -1,4 +1,5 @@
 const Cameras = (() => {
+ const roleIcons=Object.freeze({TOP:'top',JG:'jungle',MID:'mid',BOT:'bot',SUP:'support'});
  const count=10;
  const origin='https://vdo.ninja';
  function viewerUrl(value){
@@ -38,8 +39,17 @@ const Cameras = (() => {
   }
   for(const frame of videos.children)frame.classList.toggle('camera-active',frame.src===active);
   const player=team.players[role];
-  panel.querySelector('.camera-role').textContent=TeamDisplay.roles[role];
-  panel.querySelector('.camera-player').textContent=player.name===`Player ${role+1}`?'':player.name;
+  const roleName=TeamDisplay.roles[role];
+  const icon=panel.querySelector('.camera-role-icon');
+  const iconSrc=`/role-icons/${roleIcons[roleName]}.png`;
+  if(icon.getAttribute('src')!==iconSrc)icon.src=iconSrc;
+  panel.querySelector('.camera-role').textContent=roleName;
+  const nameBox=panel.querySelector('.camera-player');
+  const name=player.name===`Player ${role+1}`?'':player.name;
+  if(nameBox.dataset.name!==name){
+   nameBox.dataset.name=name;
+   nameBox.textContent=name;
+  }
  }
  return {count,viewerUrl,number,update};
 })();

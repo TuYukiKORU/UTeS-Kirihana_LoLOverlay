@@ -182,8 +182,11 @@ let cameraMarkupId=0, cameraStartedAt=0, cameraRole=-1;
 function renderGame(blue,red,coverVisible){
  const id='camera-panels-'+(++cameraMarkupId);
  const sides=[
-  {side:'blue',x:308,width:291,path:'M310 848 H577 C578.6 858.4 586.6 866.4 597 868 V1078 H310 Z'},
-  {side:'red',x:1335,width:307,path:'M1357 848 H1640 V1078 H1337 V868 C1347.4 866.4 1355.4 858.4 1357 848 Z'},
+  // 左右は x=960 で完全対称。上辺は同じ y=848、内側の角は HUD バックプレートと同じ面取り。
+  {side:'blue',x:310,width:287,path:'M310 848 H577 C578.6 858.4 586.6 866.4 597 868 V1080 H310 Z',
+   inner:'M315 853 H572 C573.6 862.4 580.6 870.4 591 873 V1075 H315 Z'},
+  {side:'red',x:1323,width:287,path:'M1610 848 H1343 C1341.4 858.4 1333.4 866.4 1323 868 V1080 H1610 Z',
+   inner:'M1605 853 H1348 C1346.4 862.4 1339.4 870.4 1329 873 V1075 H1605 Z'},
  ];
  return `<div class="game-hud">
   <svg class="game-hud-panels" width="1920" height="1080" viewBox="0 0 1920 1080" aria-hidden="true">
@@ -195,18 +198,25 @@ function renderGame(blue,red,coverVisible){
      <stop offset=".85" stop-color="#0B1718"/>
      <stop offset="1" stop-color="#102323"/>
     </linearGradient>
+    <linearGradient id="${id}-gold" x1="0" y1="848" x2="0" y2="1080" gradientUnits="userSpaceOnUse">
+     <stop stop-color="#A8925F"/>
+     <stop offset=".12" stop-color="#6E6139"/>
+     <stop offset=".5" stop-color="#584F37"/>
+     <stop offset="1" stop-color="#3A3423"/>
+    </linearGradient>
     ${sides.map(({side,path})=>`<path id="${id}-${side}" d="${path}"/>
      <clipPath id="${id}-${side}-clip"><use href="#${id}-${side}"/></clipPath>`).join('')}
    </defs>
-   ${sides.map(({side,x,width})=>`
+   ${sides.map(({side,x,width,inner})=>`
     <use href="#${id}-${side}" fill="url(#${id}-fill)"/>
     <foreignObject x="${x}" y="846" width="${width}" height="234" clip-path="url(#${id}-${side}-clip)">
      <div xmlns="http://www.w3.org/1999/xhtml" class="camera-panel" data-camera-side="${side}">
       <div class="camera-videos"></div>
-      <div class="camera-caption"><span class="camera-role"></span><span class="camera-player"></span></div>
+      <div class="camera-caption"><img class="camera-role-icon" alt=""><span class="camera-role"></span><span class="camera-player"></span></div>
      </div>
     </foreignObject>
-    <use href="#${id}-${side}" fill="none" stroke="#584F37" stroke-width="4"/>
+    <use href="#${id}-${side}" fill="none" stroke="url(#${id}-gold)" stroke-width="4"/>
+    <path d="${inner}" fill="none" stroke="#584F37" stroke-opacity=".7" stroke-width="1.5"/>
    `).join('')}
   </svg>
   <img class="hud-backplate left" src="/game-figma/hud-left.svg" alt="">
@@ -336,6 +346,7 @@ function mountScene(opacity='') {
  sceneLayer=sceneTemplate.content.firstElementChild.cloneNode(true);
  sceneLayer.style.opacity=opacity;
  sceneContent=sceneLayer.querySelector('.scene-content');
+ Marquee.observe(sceneContent);
  sponsorBanner=sceneLayer.querySelector('.sponsor-banner');
  sponsorSlides=sceneLayer.querySelector('.sponsor-slides');
  effectSlot=sceneLayer.querySelector('.effect-slot');
