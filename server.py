@@ -1,4 +1,4 @@
-"""Local-only overlay host. No game, Riot, or external service connections."""
+"""Loopback overlay host with optional Discord result sharing."""
 import argparse
 import copy
 import hashlib
@@ -14,6 +14,7 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from layout import DEFAULT_LAYOUT, validate_layout
+import result_share
 
 ROOT = Path(__file__).resolve().parent
 OBJECTS = ('dragon', 'baron', 'herald', 'grubs')
@@ -346,8 +347,35 @@ class Store:
 
 
 def handler_for(store, demo_store=None):
+    share_lock = threading.Lock()
+    captures = {}
+
+    def share_scope(demo):
+        source = demo_store if demo else store
+        if source is None:
+            raise result_share.ShareError('試験データがありません。', 404)
+        return source, source.path.with_name('demo-discord-webhook.txt' if demo else 'discord-webhook.txt')
+
+    def read_webhook(path):
+        try:
+            return path.read_text(encoding='utf-8').strip()
+        except FileNotFoundError:
+            return ''
+
+    def result_snapshot(source, data, demo):
+        snapshot = source.read()
+        state = snapshot['state']
+        if type(data.get('revision')) is not int or data['revision'] != snapshot['revision'] or data.get('matchId') != state['matchId']:
+            raise result_share.ShareError('試合データが更新されました。共有する試合を確認してください。', 409)
+        if demo:
+            state.update(scene='result', effect=None, demo=True)
+            state['cover']['visible'] = False
+        elif state['scene'] != 'result' or state['cover']['visible']:
+            raise result_share.ShareError('共有する試合結果を本番へ反映してください。', 409)
+        return state
+
     class Handler(BaseHTTPRequestHandler):
-        def reply(self, status, body, mime='application/json; charset=utf-8', *, vdo_viewer=False):
+        def reply(self, status, body, mime='application/json; charset=utf-8', *, vdo_viewer=False, attachment=None):
             if not isinstance(body, bytes):
                 body = json.dumps(body, ensure_ascii=False).encode('utf-8')
             self.send_response(status)
@@ -355,6 +383,8 @@ def handler_for(store, demo_store=None):
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
             self.send_header('X-Content-Type-Options', 'nosniff')
+            if attachment:
+                self.send_header('Content-Disposition', f'attachment; filename="{attachment}"')
             frame_sources = f"'self' {SLIDE_ORIGIN}"
             if vdo_viewer:
                 frame_sources += ' https://vdo.ninja'
@@ -395,6 +425,17 @@ def handler_for(store, demo_store=None):
                 if name in ('top.png', 'jungle.png', 'mid.png', 'bot.png', 'support.png'):
                     return self.reply(200, (ROOT / 'assets' / 'roles' / name).read_bytes(), 'image/png')
                 return self.reply(404, {'error': 'Not found'})
+            if route in ('/result-share/settings', '/demo/result-share/settings'):
+                try:
+                    _, path = share_scope(route.startswith('/demo/'))
+                    return self.reply(200, {'configured': bool(read_webhook(path))})
+                except result_share.ShareError as exc:
+                    return self.reply(exc.status, {'error': str(exc)})
+                except (OSError, UnicodeError):
+                    return self.reply(500, {'error': 'Discord Webhookの設定を読み込めませんでした。'})
+            if route.startswith('/result-share/snapshot/'):
+                state = captures.get(route.removeprefix('/result-share/snapshot/'))
+                return self.reply(200, state) if state is not None else self.reply(404, {'error': 'Not found'})
             if route.startswith('/game-figma/'):
                 name = route.removeprefix('/game-figma/')
                 if name in GAME_FIGMA_ASSETS:
@@ -547,6 +588,10 @@ def handler_for(store, demo_store=None):
         def do_POST(self):
             if not self.local_request():
                 return self.reply(403, {'error': 'ローカル操作のみ許可されています'})
+            if self.path in ('/result-share/settings', '/result-share/png', '/result-share/discord'):
+                return self.share_result(self.path.rsplit('/', 1)[-1])
+            if self.path in ('/demo/result-share/settings', '/demo/result-share/discord'):
+                return self.share_result(self.path.rsplit('/', 1)[-1], demo=True)
             if self.path.startswith('/bgm/upload/'):
                 try:
                     if self.headers.get('Content-Type') != 'application/octet-stream':
@@ -587,6 +632,64 @@ def handler_for(store, demo_store=None):
                 self.reply(500, {'error': '保存できませんでした。保存先の空き容量・権限を確認してください。'})
             except ImportError:
                 self.reply(503, {'error': 'OCR依存ライブラリがありません。setup.batを実行してください。'})
+
+        def share_result(self, action, *, demo=False):
+            try:
+                length = int(self.headers.get('Content-Length', 0))
+                if self.headers.get('Content-Type') != 'application/json' or not 0 < length <= 4096:
+                    raise ValueError
+                data = json.loads(self.rfile.read(length))
+                if not isinstance(data, dict):
+                    raise ValueError
+            except (ValueError, UnicodeError):
+                return self.reply(400, {'error': '共有リクエストの形式が不正です。'})
+
+            if not share_lock.acquire(blocking=False):
+                return self.reply(409, {'error': '結果の共有を処理中です。完了後に再度お試しください。'})
+            try:
+                source, webhook_file = share_scope(demo)
+                if action == 'settings':
+                    url = data.get('url')
+                    if isinstance(url, str) and not url.strip():
+                        webhook_file.unlink(missing_ok=True)
+                        return self.reply(200, {'configured': False})
+                    result_share.webhook_path(url)
+                    webhook_file.parent.mkdir(parents=True, exist_ok=True)
+                    temporary = webhook_file.with_suffix('.tmp')
+                    try:
+                        temporary.write_text(url.strip(), encoding='utf-8')
+                        temporary.replace(webhook_file)
+                    finally:
+                        temporary.unlink(missing_ok=True)
+                    return self.reply(200, {'configured': True})
+
+                state = result_snapshot(source, data, demo)
+                send = action == 'discord'
+                webhook = read_webhook(webhook_file) if send else ''
+                if send and not webhook:
+                    raise ValueError('Discord Webhook URLを登録してください。')
+                token = uuid.uuid4().hex
+                captures[token] = state
+                try:
+                    png = result_share.capture_png(f'http://127.0.0.1:{self.server.server_port}/overlay?resultCapture={token}')
+                finally:
+                    captures.pop(token)
+                result_snapshot(source, data, demo)
+                name = result_share.filename(state['matchId'])
+                if send:
+                    result_share.post_discord(webhook, name, png)
+                    return self.reply(200, {'sent': True})
+                return self.reply(200, png, 'image/png', attachment=name)
+            except result_share.ShareError as exc:
+                return self.reply(exc.status, {'error': str(exc)})
+            except UnicodeError:
+                return self.reply(500, {'error': 'Discord Webhookの設定を読み込めませんでした。'})
+            except ValueError as exc:
+                return self.reply(400, {'error': str(exc)})
+            except OSError:
+                return self.reply(500, {'error': 'Discord Webhookの設定を処理できませんでした。'})
+            finally:
+                share_lock.release()
 
         def log_message(self, *_):
             pass

@@ -314,3 +314,9 @@ details.draft-setup label { margin: 10px 0; }
 @media (max-width: 450px) {
   .draft-phases { grid-template-columns: 1fr; }
 }
+
+#result-share summary { cursor: pointer; width: fit-content; }
+#result-webhook-status, #result-share-status { margin: 8px 0 0; }
+#result-share-status { color: #c7f16b; }
+#result-share-status.share-error { color: #ff9fa6; }
+#result-share p:empty { display: none; }

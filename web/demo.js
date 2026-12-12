@@ -5,6 +5,71 @@ const scenes = ['draft','game','result','cover'];
 const labels = {draft:'BAN / PICK',game:'試合中 · 獲得演出',result:'試合結果',cover:'中断・ふた絵'};
 let sample, scene='draft', cycleTimer=null, revision=-1, effect=null, startedAt=0;
 let autoplayRequested=new URLSearchParams(location.search).get('autoplay')==='1';
+const discordLink=document.querySelector('#demo-discord-link');
+const discordPost=document.querySelector('#demo-discord-post');
+const discordForm=document.querySelector('#demo-discord-form');
+const discordUrl=document.querySelector('#demo-discord-url');
+const discordSave=document.querySelector('#demo-discord-save');
+const discordClear=document.querySelector('#demo-discord-clear');
+const discordStatus=document.querySelector('#demo-discord-status');
+let webhookConfigured=null, sharing=false, connected=false, shareMessage='', shareError=false;
+
+function updateDiscord(){
+ discordPost.disabled=sharing||!webhookConfigured||!connected||scene!=='result';
+ discordSave.disabled=sharing||webhookConfigured===null;
+ discordClear.disabled=sharing||!webhookConfigured;
+ const status=shareMessage||(webhookConfigured===null?'Webhookの登録状態を確認中…':
+  !webhookConfigured?'試験用Webhook URLを登録してください。':
+  !connected?'試験データに再接続しています…':
+  scene==='result'?'1920 × 1080 PNGをDiscordに投稿できます。':'「試合結果」を選ぶと投稿できます。');
+ if(discordStatus.textContent!==status)discordStatus.textContent=status;
+ discordStatus.classList.toggle('error',shareError);
+}
+async function discordRequest(action,data){
+ const options=data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{};
+ const response=await fetch(`/demo/result-share/${action}`,options);
+ const result=await response.json();
+ if(!response.ok)throw Error(result.error);
+ return result;
+}
+async function loadDiscordSettings(){
+ try{webhookConfigured=(await discordRequest('settings')).configured;}
+ catch{webhookConfigured=false;shareMessage='Webhookの登録状態を取得できませんでした。';shareError=true;}
+ updateDiscord();
+}
+async function saveDiscordWebhook(url){
+ if(sharing||webhookConfigured===null)return;
+ sharing=true;shareError=false;shareMessage='Webhookの設定を更新中…';updateDiscord();
+ try{
+  webhookConfigured=(await discordRequest('settings',{url})).configured;
+  discordUrl.value='';
+  shareMessage=webhookConfigured?'試験用Webhook URLを保存しました。':'Webhookの登録を解除しました。';
+ }catch(error){shareMessage=error.message||'Webhookの設定を更新できませんでした。';shareError=true;}
+ finally{sharing=false;updateDiscord();}
+}
+discordLink.addEventListener('click',()=>{
+ discordForm.hidden=!discordForm.hidden;
+ discordLink.setAttribute('aria-expanded',String(!discordForm.hidden));
+ if(!discordForm.hidden)discordUrl.focus();
+});
+discordForm.addEventListener('submit',event=>{
+ event.preventDefault();
+ const url=discordUrl.value.trim();
+ if(url)saveDiscordWebhook(url);
+ else{shareMessage='試験用Webhook URLを入力してください。';shareError=true;updateDiscord();}
+});
+discordClear.addEventListener('click',()=>saveDiscordWebhook(''));
+discordPost.addEventListener('click',async()=>{
+ if(discordPost.disabled)return;
+ const target={revision,matchId:sample.matchId};
+ sharing=true;shareError=false;shareMessage='結果のPNGを作成してDiscordに投稿中…';updateDiscord();
+ try{
+  await discordRequest('discord',target);
+  shareMessage='試合結果をDiscordに投稿しました。';
+ }catch(error){shareMessage=error.message||'Discordへの投稿に失敗しました。';shareError=true;}
+ finally{sharing=false;updateDiscord();}
+});
+
 function paint(){
  if(!sample)return;
  const state=structuredClone(sample);
@@ -13,6 +78,7 @@ function paint(){
  document.querySelectorAll('[data-scene]').forEach(b=>{const active=b.dataset.scene===scene;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});
  document.querySelector('#scene-label').textContent=labels[scene];
  document.querySelector('#scene-number').textContent='0'+(scenes.indexOf(scene)+1)+' / 04';
+ updateDiscord();
 }
 const artButton = document.querySelector('#reload-art');
 const artStatus = document.querySelector('#art-status');
@@ -71,8 +137,10 @@ async function sync(){
   const data=await r.json();
   if(data.revision!==revision){sample=data.state;revision=data.revision;document.querySelector('h1').textContent=sample.teams[sample.sides.blue].name+' vs '+sample.teams[sample.sides.red].name;document.querySelectorAll('[data-needs-data]').forEach(b=>{b.disabled=false;});paint();}
   if(autoplayRequested){autoplayRequested=false;toggleAuto();}
+  connected=true;updateDiscord();
   status.textContent='接続済み · 架空のサンプルデータ / 本番データには影響しません';status.classList.remove('disconnected');
- }catch{status.textContent=sample?'接続が途切れました。最後に取得したデータで表示中 · 自動再接続しています…':'サーバーに接続できません · 自動再接続しています…';status.classList.add('disconnected');}
+ }catch{connected=false;updateDiscord();status.textContent=sample?'接続が途切れました。最後に取得したデータで表示中 · 自動再接続しています…':'サーバーに接続できません · 自動再接続しています…';status.classList.add('disconnected');}
  setTimeout(sync,1500);
 }
 sync();
+loadDiscordSettings();

@@ -19,6 +19,7 @@ let rosterTag='OECU';
 let output, outputGeneration=0;
 let draftCursor, draftFirstSide;
 let resultCsvBusy=false;
+let resultShareBusy=false, webhookConfigured=null, resultShareMessage='', resultShareError=false;
 let draft,live,revision=0,tab=new URLSearchParams(location.search).get('tab')==='vision'?'vision':'teams',dirty=false,busy=false,objectiveTeam='a',objectiveKind='dragon';
 function message(text,error=false){if(demoMode)text=text.replaceAll('本番','試験表示');$('#message').textContent=text;$('#message').className=error?'error':'';}
 function confirmAction(text){
@@ -45,6 +46,7 @@ function showBroadcastStatus(){
  const outdated=draft&&output&&output.revision!==revision;
  badge.textContent=dirty?'未反映の変更あり':outdated?'再読込が必要':draft?'変更なし':output?'読み込み中…':'未接続';
  badge.classList.toggle('pending',Boolean(dirty||outdated));
+ updateResultShare();
 }
 function showScenePicker(){
  for(const button of document.querySelectorAll('#scene-picker button')){
@@ -64,8 +66,101 @@ function setTab(next){
  if(tab==='vision'||tab==='storage')$('#settings-menu').open=true;
  render();
  if(draft)showBroadcastStatus();
+ if(tab==='result'&&!demoMode&&!resultShareBusy)loadWebhookStatus();
 }
 function changed(){dirty=true;showBroadcastStatus();showScenePicker();preview();}
+
+function renderResultShare(){
+ if(demoMode)return '';
+ return `<article class="panel" id="result-share"><h2>試合結果の共有</h2>
+  <p>本番へ反映した試合結果を、配信と同じレイアウトの 1920 × 1080 PNG で共有します。</p>
+  <div class="button-row"><button type="button" data-action="result-png" disabled>PNGを保存</button>
+  <button type="button" data-action="result-discord" disabled>Discordに投稿</button></div>
+  <p class="hint" id="result-share-availability"></p>
+  <details><summary>Discord Webhookの設定</summary>
+   <p id="result-webhook-status" class="hint"></p>
+   <label>Webhook URL<input id="result-webhook" type="password" autocomplete="off" spellcheck="false" maxlength="500"></label>
+   <div class="button-row"><button type="button" data-action="result-webhook-save">URLを保存</button>
+   <button type="button" data-action="result-webhook-clear" disabled>登録を解除</button></div>
+  </details>
+  <p id="result-share-status" role="status" aria-live="polite"></p>
+ </article>`;
+}
+function resultShareTarget(){
+ const state=output?.state;
+ if(!dirty&&state&&state.matchId===draft?.matchId&&output.revision===revision&&visibleScene(state)==='result'){
+  return {revision,matchId:state.matchId};
+ }
+ return null;
+}
+function updateResultShare(){
+ const panel=$('#result-share');
+ if(!panel)return;
+ const target=resultShareTarget();
+ for(const [action,disabled] of [
+  ['result-png',!target],['result-discord',!target||!webhookConfigured],
+  ['result-webhook-save',false],['result-webhook-clear',!webhookConfigured]
+ ])panel.querySelector(`[data-action="${action}"]`).disabled=resultShareBusy||disabled;
+ $('#result-share-availability').textContent=target
+  ? (!webhookConfigured?'Discordに投稿するにはWebhook URLを登録してください。':'')
+  : '共有する試合結果を本番へ反映してください。';
+ $('#result-webhook-status').textContent=webhookConfigured===null?'登録状態を確認中':webhookConfigured?'登録済み':'未登録';
+ const status=$('#result-share-status');
+ if(status.textContent!==resultShareMessage)status.textContent=resultShareMessage;
+ status.classList.toggle('share-error',resultShareError);
+}
+function showResultShareMessage(text,error=false){
+ resultShareMessage=text;
+ resultShareError=error;
+ updateResultShare();
+}
+async function loadWebhookStatus(){
+ try{
+  const response=await fetch('/result-share/settings');
+  if(!response.ok)throw Error();
+  const {configured}=await response.json();
+  if(!resultShareBusy)webhookConfigured=configured;
+ }catch{
+  if(!resultShareBusy){
+   webhookConfigured=false;
+   showResultShareMessage('Discord Webhookの登録状態を取得できませんでした。',true);
+  }
+ }
+ updateResultShare();
+}
+async function runResultShare(action){
+ if(resultShareBusy||demoMode)return;
+ const settings=action==='result-webhook-save'||action==='result-webhook-clear';
+ const download=action==='result-png';
+ const input=$('#result-webhook');
+ const url=action==='result-webhook-save'?input.value.trim():'';
+ if(action==='result-webhook-save'&&!url){showResultShareMessage('Webhook URLを入力してください。',true);return;}
+ const data=settings?{url}:resultShareTarget();
+ if(!data)return;
+ const path=settings?'settings':download?'png':'discord';
+ resultShareBusy=true;
+ showResultShareMessage(settings?'設定を更新中…':download?'PNGを作成中…':'PNGを作成してDiscordに投稿中…');
+ try{
+  const response=await fetch(`/result-share/${path}`,{
+   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)
+  });
+  if(!response.ok)throw Error((await response.json()).error);
+  if(settings){
+   ({configured:webhookConfigured}=await response.json());
+   if(input.value.trim()===url)input.value='';
+   showResultShareMessage(webhookConfigured?'Webhook URLを保存しました。':'Webhookの登録を解除しました。');
+  }else if(download){
+   const link=document.createElement('a');
+   link.href=URL.createObjectURL(await response.blob());
+   link.download=response.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1]||'lol-result.png';
+   link.click();
+   const objectUrl=link.href;
+   setTimeout(()=>URL.revokeObjectURL(objectUrl),1000);
+   showResultShareMessage('結果のPNGを作成しました。');
+  }else showResultShareMessage('Discordに結果を投稿しました。');
+ }catch(error){showResultShareMessage(error.message||'試合結果の共有に失敗しました。',true);}
+ finally{resultShareBusy=false;updateResultShare();}
+}
 function hasUnpublishedDraft(){return JSON.stringify(draft)!==JSON.stringify({...live,effect:null});}
 function field(label,path,value,type='text'){return `<label>${esc(label)}<input data-path="${path}" type="${type}" ${type==='number'?'min="0" max="100000000" step="1"':'maxlength="100"'} value="${esc(value)}" placeholder="${type==='number'?'未入力':'未設定'}"></label>`;}
 function teamLogoFields(team,id){
@@ -333,7 +428,9 @@ function render(){if(!draft)return;
  if(tab==='result')html=`<article class="panel"><h2>試合結果</h2><label>試合結果CSVを読み込む<input id="result-csv-file" type="file" accept=".csv,text/csv"></label><div class="two-col">${select('勝利チーム','winner',draft.winner,{'':'未確定',...teamOptions()})}${field('試合時間（分:秒）','gameTime',draft.gameTime)}${field('大会名','tournamentName',draft.tournamentName??'Komaba CUP')}${field('ダメージの集計対象','damageLabel',draft.damageLabel)}</div><p class="hint">試合時間は 40:12 の形式で入力してください。最終ゴールドは「試合中」の値を使用します。未確認の値は空欄にしてください。</p></article>`+teamPanels((t,id)=>t.players.map((p,i)=>`<div class="stats-row"><h3>${esc(p.name)} <small>${esc(Champions.find(p.champion)?.name||p.champion)}</small></h3><div class="stat-inputs">${[['K','kills'],['D','deaths'],['A','assists'],['総ダメージ','damage']].map(([label,key])=>field(label,`teams.${id}.players.${i}.${key}`,p[key],'number')).join('')}</div></div>`).join(''));
  if(tab==='storage')html=`<div class="two-col"><article class="panel"><h2>保存・復元</h2><p>本番反映時に、このPCの <code>data/live.json</code> へ自動保存します。操作画面の下書きはJSONで別途保存できます。</p><div class="button-row"><button data-action="export">下書きをJSON保存</button><button data-action="reload">本番から読み直す</button></div><label>JSONをプレビューへ読み込む<input id="import" type="file" accept=".json,application/json"></label><p class="hint">読込だけでは本番表示は変わりません。確認後に本番へ反映してください。</p></article><article class="panel"><h2>次の試合</h2><p>名前・ロゴ・サイドを残し、キル・ゴールド・取得記録・BAN / PICK・個人スタッツ・勝敗を空にします。ふた絵は表示している場合そのまま維持します。</p><button data-action="reset" class="danger">下書きの試合データをリセット</button><h3>OBSブラウザソース</h3><code>${esc(location.origin)}/overlay</code><p>幅1920 / 高さ1080。操作画面ではなく、このURLを指定してください。</p></article></div>`;
  if(tab==='match')html+=renderSponsorControls();
+ if(tab==='result')html=renderResultShare()+html;
  $('#editor').innerHTML=demoMode?html.replaceAll('本番','試験表示').replaceAll('data/live.json','data/demo.json').replaceAll(`${location.origin}/overlay`,`${location.origin}/overlay?demo=1`):html;
+ updateResultShare();
 }
 function assign(path,value){const keys=path.split('.');if(keys[0]==='intermission')draft.intermission??=Intermission.defaults();let obj=draft;for(const k of keys.slice(0,-1))obj=obj[k];obj[keys.at(-1)]=value;}
 function updateTeamTag(input){
@@ -578,6 +675,7 @@ function validateImport(s){
  const ids=new Set();for(const e of s.events){if(!e||!str(e.id)||ids.has(e.id)||!['a','b'].includes(e.team)||!Object.hasOwn(objects,e.kind))throw Error();ids.add(e.id);}
 }
 $('#editor').addEventListener('click',async e=>{const b=e.target.closest('button[data-action]');if(!b)return;const action=b.dataset.action;
+ if(b.closest('#result-share')){await runResultShare(action);return;}
  if(action==='play-bgm'){
   bgmPreview.select(draft.bgm?.[bgmScene]?.file);
   try{await bgmPreview.play();}catch(error){if(error.name!=='AbortError')message('BGMを再生できませんでした。',true);}

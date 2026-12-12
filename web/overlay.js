@@ -2,6 +2,7 @@ const stage = document.querySelector('#stage');
 const sceneTemplate = document.querySelector('#scene-template');
 let sceneLayer, sceneContent, sponsorBanner, sponsorSlides, effectSlot;
 const query = new URLSearchParams(location.search);
+const resultCapture = query.get('resultCapture');
 const previewMode = query.has('preview');
 const artEnabled = previewMode && query.has('art');
 const artSurfaces = {draft:'.champion-draft',game:'.game-hud',result:'.result',cover:'.cover'};
@@ -16,7 +17,7 @@ const objectiveMotion={enter:420,exit:320,offset:'translateY(24px)'};
 const sceneTransition={duration:500,frameTimeout:1500};
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const obsOutput=!previewMode&&parent===window&&Boolean(window.obsstudio);
-function reduceSceneMotion(){return !obsOutput&&reducedMotion.matches;}
+function reduceSceneMotion(){return Boolean(resultCapture)||!obsOutput&&reducedMotion.matches;}
 function updateSceneMotion(){document.body.classList.toggle('scene-motion-reduced',reduceSceneMotion());}
 reducedMotion.addEventListener('change',updateSceneMotion);
 updateSceneMotion();
@@ -416,7 +417,7 @@ function render(s) {
  }
  else if(s.scene==='result'){
   sceneContent.innerHTML=renderResult(s);
-  if(!s.cover.visible)animateResultTotals(sceneContent.firstElementChild);
+  if(!s.cover.visible&&!resultCapture)animateResultTotals(sceneContent.firstElementChild);
  }
  else sceneContent.replaceChildren();
  updateSponsors(s);
@@ -436,19 +437,20 @@ function applySceneArt(){
 }
 async function refreshArt(){
  const request=++artRequest;
- const entries=await Promise.all(Object.keys(artSurfaces).map(async scene=>{
-  const image=new Image();
-  image.alt='';
-  image.className='scene-art';
-  image.src=`/demo/art/${scene}.png?v=${Date.now()}`;
-  try{await image.decode();}catch{return [scene,'missing'];}
-  if(image.naturalWidth!==1920||image.naturalHeight!==1080)return [scene,'size'];
-  return [scene,'loaded',image];
- }));
+ const entries=await Promise.all(Object.keys(artSurfaces).map(loadSceneArt));
  if(request!==artRequest)return;
  artImages=Object.fromEntries(entries.map(([scene,,image])=>[scene,image]));
  applySceneArt();
  parent.postMessage({type:'art-status',statuses:Object.fromEntries(entries.map(([scene,status])=>[scene,status]))},location.origin);
+}
+async function loadSceneArt(scene){
+ const image=new Image();
+ image.alt='';
+ image.className='scene-art';
+ image.src=`/demo/art/${scene}.png?v=${Date.now()}`;
+ try{await image.decode();}catch{return [scene,'missing'];}
+ if(image.naturalWidth!==1920||image.naturalHeight!==1080)return [scene,'size'];
+ return [scene,'loaded',image];
 }
 function tick(){
  if(current&&visibleScene(current)==='game'){
@@ -505,7 +507,7 @@ function showObjective(effect,duration){
   [{opacity:0,transform:objectiveMotion.offset},{opacity:1,transform:'translateY(0)'}],
   {duration,easing:'ease-out'});
 }
-const outputBgm=!previewMode&&parent===window?createBgmPlayer():null;
+const outputBgm=!resultCapture&&!previewMode&&parent===window?createBgmPlayer():null;
 function playOutputBgm(){outputBgm?.play().catch(()=>{});}
 function syncOutputBgm(state){
  if(!outputBgm)return;
@@ -514,19 +516,20 @@ function syncOutputBgm(state){
 }
 if(outputBgm)addEventListener('pointerdown',playOutputBgm);
 // BAN / PICK selection sound effects. Played only on the live output, never in the draft preview.
-const draftSfx=!previewMode&&parent===window?{ban:new Audio('/sfx/draft-ban.mp3'),pick:new Audio('/sfx/draft-pick.mp3')}:null;
+const draftSfx=!resultCapture&&!previewMode&&parent===window?{ban:new Audio('/sfx/draft-ban.mp3'),pick:new Audio('/sfx/draft-pick.mp3')}:null;
 function playDraftSfx(kind,enabled){
  const sound=draftSfx?.[kind];
  if(!sound||!enabled)return;
  sound.currentTime=0;
  sound.play().catch(()=>{});
 }
-setInterval(tick,100);
+if(!resultCapture)setInterval(tick,100);
 if(previewMode) addEventListener('message',event=>{
  if(event.origin!==location.origin||event.source!==parent)return;
  if(event.data?.type==='preview')render(event.data.state);
  if(artEnabled&&event.data?.type==='reload-art')refreshArt();
 });
+else if(resultCapture)renderResultCapture().catch(()=>{});
 else {
  const stateEndpoint=query.get('demo')==='1'?'/demo/state':'/state';
  let revision=-1;
@@ -543,6 +546,33 @@ else {
   setTimeout(poll,300);
  }
  poll();
+}
+
+async function renderResultCapture(){
+ if(!/^[a-f0-9]{32}$/.test(resultCapture))return;
+ const [response]=await Promise.all([fetch(`/result-share/snapshot/${resultCapture}`),Champions.ready]);
+ if(!response.ok)return;
+ const state=await response.json();
+ render(state);
+ if(state.demo){
+  const [,,image]=await loadSceneArt('result');
+  artImages.result=image;
+  applySceneArt();
+ }
+ const images=[...sceneContent.querySelectorAll('img')];
+ for(const selector of ['.result-header','.result-clock','.result-win','.result-stats']){
+  const element=sceneContent.querySelector(selector);
+  const url=element&&getComputedStyle(element).backgroundImage.match(/^url\("(.*)"\)$/)?.[1];
+  if(url){
+   const image=new Image();
+   image.src=url;
+   images.push(image);
+  }
+ }
+ await new Promise(requestAnimationFrame);
+ await Promise.all([document.fonts.ready,...images.map(image=>image.decode())]);
+ await new Promise(requestAnimationFrame);
+ document.documentElement.dataset.resultCapture='ready';
 }
 
 function applyLayout(layout) {

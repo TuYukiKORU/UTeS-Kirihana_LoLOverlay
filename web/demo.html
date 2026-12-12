@@ -2,6 +2,18 @@
 <body><header><div><span class="eyebrow">BROADCAST SHOWCASE</span><h1>AZURE FOX <span>vs</span> CRIMSON OWL</h1></div><span class="demo-badge">試験モード · 架空データ</span></header>
 <main><div class="showcase" id="showcase"><div class="demo-backdrop"><div class="arena-grid"></div><div class="versus"><small>EXHIBITION MATCH</small><strong><span>AF</span> / <span>CO</span></strong><p>SUMMONER'S RIFT</p><small>背景はデモ用の図形です · 実ゲーム映像ではありません</small></div></div><iframe id="demo-output" src="/overlay?preview=1&amp;art=1" title="試験デモの配信画面"></iframe></div>
 <div class="scene-info"><span id="scene-number">01 / 04</span><strong id="scene-label">BAN / PICK</strong><span id="playback-status">手動操作</span></div><div class="progress-track"><div id="scene-progress"></div></div><div class="show-controls"><div class="scenes" aria-label="デモシーン"><button disabled data-needs-data data-scene="draft">BAN / PICK</button><button disabled data-needs-data data-scene="game">試合中</button><button disabled data-needs-data data-scene="result">試合結果</button><button disabled data-needs-data data-scene="cover">中断</button></div><div class="actions"><button disabled data-needs-data id="demo-effect">ドラゴン獲得演出</button><button disabled data-needs-data id="demo-auto" aria-pressed="false">▶ 自動上映</button><button id="demo-fullscreen">全画面</button></div></div>
+<div class="demo-share" aria-label="試合結果のDiscord共有">
+  <div class="actions">
+    <button type="button" id="demo-discord-link" aria-controls="demo-discord-form" aria-expanded="false">Discordと連携</button>
+    <button type="button" id="demo-discord-post" disabled>Discordに投稿</button>
+  </div>
+  <p id="demo-discord-status" role="status">Webhookの登録状態を確認中…</p>
+  <form id="demo-discord-form" method="post" autocomplete="off" hidden>
+    <label for="demo-discord-url">試験用Webhook URL</label>
+    <input id="demo-discord-url" type="password" spellcheck="false" maxlength="500" required>
+    <div class="actions"><button type="submit" id="demo-discord-save">URLを保存</button><button type="button" id="demo-discord-clear" disabled>登録を解除</button></div>
+  </form>
+</div>
 <p class="keyboard-hint">SPACE 自動上映 / 停止　 ·　 1–4 シーン切替　 ·　 F 全画面　 ·　 ESC 全画面を終了</p><p id="demo-status" role="status">試験データを読み込んでいます…</p>
 <section class="details" aria-labelledby="art-title">
   <div>
